@@ -35,3 +35,40 @@
         <!-- Aho-Corasick multi-pattern string matching (Robert Bor). -->
         <dependency>
             <groupId>org.ahocorasick</groupId>
+            <artifactId>ahocorasick</artifactId>
+            <version>0.6.3</version>
+        </dependency>
+
+        <!-- MPJ Express (MPI for Java). It is not published on Maven Central,
+             so its API jar lives in the small project-local repository lib/repo
+             (MIT licence). "provided" scope: used to compile MpiTransport, but NOT
+             packed into our jar. At run time the MPJ Express launcher supplies it. -->
+        <dependency>
+            <groupId>mpjexpress</groupId>
+            <artifactId>mpj</artifactId>
+            <version>0.44</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Unit testing. -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.14.5</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.14.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+            </plugin>
+            <!-- Builds one runnable "fat" jar: target/paradpi.jar -->
