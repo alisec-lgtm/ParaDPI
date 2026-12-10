@@ -1,3 +1,6 @@
 # Build output
 target/
 
+# Downloaded tools (MPJ Express distribution etc.) - see README for download steps
+tools/
+
