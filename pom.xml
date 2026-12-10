@@ -13,3 +13,6 @@
     <properties>
         <!-- We target Java 17 (works on any JDK 17 or newer). -->
         <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
