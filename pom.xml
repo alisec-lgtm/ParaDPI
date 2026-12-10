@@ -40,3 +40,6 @@
         </dependency>
 
         <!-- MPJ Express (MPI for Java). It is not published on Maven Central,
+             so its API jar lives in the small project-local repository lib/repo
+             (MIT licence). "provided" scope: used to compile MpiTransport, but NOT
+             packed into our jar. At run time the MPJ Express launcher supplies it. -->
