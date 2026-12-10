@@ -239,3 +239,13 @@ identical to the sequential baseline.
 
 Versions were verified on Maven Central and by building on JDK 21 with `--release 17`.
 
+## 10. Project layout
+
+```
+src/main/java/com/paradpi/   model, rules, match, pcap, engine, dist, bench, gui, Main
+src/test/java/com/paradpi/   JUnit 5 tests (unit + end-to-end + distributed)
+rules/                       default.rules, invalid-examples.rules
+scripts/                     run-mpi.bat/.sh, bench-mpi.bat/.sh, demo-socket.bat/.sh
+results/                     benchmark CSV and tables (real measurements)
+lib/repo/                    MPJ Express API jar in a tiny local Maven repository (compile only)
+```
