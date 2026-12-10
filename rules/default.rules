@@ -1,0 +1,42 @@
+# ParaDPI default rule set
+# Format: id|protocol|dstPort|pattern|caseSensitive|severity|description
+#   protocol      TCP, UDP or ANY
+#   dstPort       1-65535 or ANY (checked against the packet's DESTINATION port)
+#   pattern       literal text, max 256 characters, '|' not allowed inside it
+#   caseSensitive true or false
+#   severity      LOW, MEDIUM or HIGH
+# Lines starting with '#' and blank lines are ignored.
+
+# --- Web attacks (HTTP, port 80) ---
+1001|TCP|80|/etc/passwd|true|HIGH|Path traversal attempt (/etc/passwd)
+1002|TCP|80|union select|false|HIGH|SQL injection (UNION SELECT)
+1003|ANY|ANY|cmd.exe|false|MEDIUM|Windows shell string
+1004|TCP|80|../../|true|MEDIUM|Directory traversal sequence
+1005|TCP|80|<script>|false|MEDIUM|Cross-site scripting (script tag)
+1006|TCP|80|' or '1'='1|false|HIGH|SQL injection (tautology)
+1007|TCP|80|drop table|false|HIGH|SQL injection (DROP TABLE)
+1008|TCP|80|/wp-admin/install.php|true|LOW|WordPress installer probe
+1009|TCP|80|${jndi:|false|HIGH|Log4Shell JNDI lookup
+1010|TCP|80|() { :;};|true|HIGH|Shellshock exploit attempt
+1011|TCP|80|sqlmap|false|MEDIUM|sqlmap scanner user agent
+1012|TCP|80|nikto|false|LOW|Nikto scanner user agent
+1013|TCP|80|/.git/config|true|MEDIUM|Git repository exposure probe
+1014|TCP|80|eval(base64_decode(|false|HIGH|PHP obfuscated code execution
+1015|TCP|80|/bin/sh|true|HIGH|Unix shell command injection
+
+# --- Remote access / malware strings (any port) ---
+2001|TCP|ANY|powershell -enc|false|HIGH|Encoded PowerShell command
+2002|ANY|ANY|mimikatz|false|HIGH|Mimikatz credential dumper
+2003|TCP|ANY|nc -e /bin/bash|true|HIGH|Netcat reverse shell
+2004|TCP|22|SSH-1.|true|LOW|Obsolete SSH protocol version 1
+2005|TCP|21|USER anonymous|false|LOW|Anonymous FTP login
+2006|TCP|23|root|true|MEDIUM|Telnet root login attempt
+
+# --- DNS (UDP port 53) ---
+3001|UDP|53|xn--|false|LOW|Internationalized (punycode) domain lookup
+3002|UDP|53|dnscat|false|HIGH|dnscat2 DNS tunnelling tool
+3003|UDP|53|.onion|false|MEDIUM|Tor hidden service name in DNS query
+
+# --- Data leakage ---
+4001|ANY|ANY|BEGIN RSA PRIVATE KEY|true|HIGH|Private key sent in clear text
+4002|ANY|ANY|password=|false|MEDIUM|Clear-text password parameter
