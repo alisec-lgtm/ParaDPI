@@ -42,3 +42,47 @@ public final class LocalClusterEngine implements InspectionEngine {
             throw new IllegalArgumentException("batch size must be > 0");
         }
         this.rules = rules;
+        this.ranks = ranks;
+        this.threadsPerRank = threadsPerRank;
+        this.batchSize = batchSize;
+    }
+
+    @Override
+    public EngineResult run(PacketSource source) throws IOException, InterruptedException {
+        List<Transport> world = LocalTransport.createWorld(ranks);
+        AtomicReference<Exception> workerError = new AtomicReference<>();
+        List<Thread> threads = new ArrayList<>();
+        for (int r = 1; r < ranks; r++) {
+            Transport t = world.get(r);
+            Thread th = new Thread(() -> {
+                try {
+                    RankWorker.run(t);
+                } catch (Exception e) {
+                    workerError.compareAndSet(null, e);
+                }
+            }, "paradpi-rank-" + r);
+            th.setDaemon(true);
+            threads.add(th);
+            th.start();
+        }
+        try {
+            EngineResult result = Coordinator.run(world.get(0), source, rules, threadsPerRank, batchSize);
+            for (Thread th : threads) {
+                th.join();
+            }
+            if (workerError.get() != null) {
+                throw new IOException("worker rank failed: " + workerError.get().getMessage(), workerError.get());
+            }
+            return result;
+        } finally {
+            for (Thread th : threads) {
+                th.interrupt(); // no effect if already finished; stops them after a failure
+            }
+        }
+    }
+
+    @Override
+    public String describe() {
+        return "local ranks=" + ranks + " x " + threadsPerRank + " threads";
+    }
+}
