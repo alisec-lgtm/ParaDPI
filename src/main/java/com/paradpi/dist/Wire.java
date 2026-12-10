@@ -177,3 +177,92 @@ public final class Wire {
             out.writeInt(r.alerts.size());
             for (Alert a : r.alerts) {
                 out.writeLong(a.getPacketIndex());
+                out.writeLong(a.getTimestampMicros());
+                writeFlow(out, a.getFlow());
+                out.writeInt(a.getRule().getId());
+            }
+        });
+    }
+
+    /**
+     * Decodes a result. Rule IDs are turned back into full rules using {@code rules}.
+     *
+     * @throws IOException if a rule ID is unknown (the ranks used different rules)
+     */
+    public static Result decodeResult(byte[] msg, RuleSet rules) throws IOException {
+        DataInputStream in = open(msg, RESULT);
+        long inspected = in.readLong();
+        long elapsed = in.readLong();
+        long[] perThread = new long[checkedLength(in.readInt())];
+        for (int i = 0; i < perThread.length; i++) {
+            perThread[i] = in.readLong();
+        }
+        int count = checkedLength(in.readInt());
+        List<Alert> alerts = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            long index = in.readLong();
+            long time = in.readLong();
+            FlowKey flow = readFlow(in);
+            int ruleId = in.readInt();
+            Rule rule = rules.byId(ruleId);
+            if (rule == null) {
+                throw new IOException("worker reported unknown rule id " + ruleId);
+            }
+            alerts.add(new Alert(index, time, flow, rule));
+        }
+        return new Result(inspected, elapsed, perThread, alerts);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static void writeFlow(DataOutputStream out, FlowKey f) throws IOException {
+        out.writeInt(f.getSrcIp());
+        out.writeInt(f.getDstIp());
+        out.writeShort(f.getSrcPort()); // written as 16 bits; read back unsigned
+        out.writeShort(f.getDstPort());
+        out.writeByte(f.getProtocol());
+    }
+
+    private static FlowKey readFlow(DataInputStream in) throws IOException {
+        int src = in.readInt();
+        int dst = in.readInt();
+        int sp = in.readUnsignedShort();
+        int dp = in.readUnsignedShort();
+        int proto = in.readUnsignedByte();
+        return new FlowKey(src, dst, sp, dp, proto);
+    }
+
+    private static int checkedLength(int n) throws IOException {
+        if (n < 0 || n > MAX_MESSAGE_BYTES) {
+            throw new IOException("corrupted message (length " + n + ")");
+        }
+        return n;
+    }
+
+    private static DataInputStream open(byte[] msg, byte expectedType) throws IOException {
+        if (typeOf(msg) != expectedType) {
+            throw new IOException("expected message type " + expectedType + " but got " + msg[0]);
+        }
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(msg));
+        in.readByte(); // skip the type
+        return in;
+    }
+
+    /** Something that writes into a DataOutputStream. */
+    private interface Body {
+        void write(DataOutputStream out) throws IOException;
+    }
+
+    private static byte[] build(Body body) {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            body.write(out);
+            out.flush();
+            return bytes.toByteArray();
+        } catch (IOException e) {
+            // Cannot happen when writing to memory, but Java requires us to handle it.
+            throw new UncheckedIOException(e);
+        }
+    }
+}
