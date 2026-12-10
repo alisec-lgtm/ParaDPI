@@ -30,3 +30,13 @@ Windows:   mvnw.cmd package          Linux/macOS:   ./mvnw package
 ```
 This compiles, runs all unit tests, and creates **`target/paradpi.jar`** (one runnable jar
 with all libraries inside). Tests only: `mvnw.cmd test`.
+
+## 3. Quick start
+
+```
+# 1. create a test capture (100,000 packets, about 5% contain attacks)
+java -jar target/paradpi.jar generate --out samples/demo.pcap --packets 100000
+
+# 2. inspect it with 4 threads
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --threads 4
+
