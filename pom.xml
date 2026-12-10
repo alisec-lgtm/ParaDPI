@@ -2,10 +2,109 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>dpi</groupId>
-  <artifactId>parallel-dpi</artifactId>
-  <version>0.1.0</version>
-  <packaging>jar</packaging>
-  <name>Parallel Deep Packet Inspection</name>
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.paradpi</groupId>
+    <artifactId>paradpi</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+    <name>ParaDPI - Parallel Deep Packet Inspection</name>
+
+    <properties>
+        <!-- We target Java 17 (works on any JDK 17 or newer). -->
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <repositories>
+        <!-- Holds only the MPJ Express jar (see the dependency below). -->
+        <repository>
+            <id>project-local</id>
+            <url>file://${project.basedir}/lib/repo</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!-- Pure-Java PCAP reader and Ethernet/IPv4/TCP/UDP header parser. -->
+        <dependency>
+            <groupId>io.pkts</groupId>
+            <artifactId>pkts-core</artifactId>
+            <version>3.0.18</version>
+        </dependency>
+
+        <!-- Aho-Corasick multi-pattern string matching (Robert Bor). -->
+        <dependency>
+            <groupId>org.ahocorasick</groupId>
+            <artifactId>ahocorasick</artifactId>
+            <version>0.6.3</version>
+        </dependency>
+
+        <!-- MPJ Express (MPI for Java). It is not published on Maven Central,
+             so its API jar lives in the small project-local repository lib/repo
+             (MIT licence). "provided" scope: used to compile MpiTransport, but NOT
+             packed into our jar. At run time the MPJ Express launcher supplies it. -->
+        <dependency>
+            <groupId>mpjexpress</groupId>
+            <artifactId>mpj</artifactId>
+            <version>0.44</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Unit testing. -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.14.5</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.14.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+            </plugin>
+            <!-- Builds one runnable "fat" jar: target/paradpi.jar -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <finalName>paradpi</finalName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.paradpi.Main</mainClass>
+                                </transformer>
+                            </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>module-info.class</exclude>
+                                        <!-- every library has its own manifest; ours is generated -->
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
