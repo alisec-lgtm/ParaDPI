@@ -208,3 +208,13 @@ identical to the sequential baseline.
   min/max columns in the result files show the spread.
 
 ## 8. Limitations (honest list)
+
+* **No TCP stream reassembly.** Every packet is inspected on its own, so a pattern split
+  across two TCP segments (e.g. `union sel` + `ect`) is **missed**. Out-of-order and
+  retransmitted segments are not handled either.
+* IPv4 only. IPv6, VLAN-tagged, ARP, ICMP and other frames are counted as *skipped*.
+  **IP fragments are skipped** (no reassembly).
+* Ethernet link type and classic `.pcap` only (no `.pcapng`, no live capture).
+* Literal patterns only: no regular expressions, no decoding (URL-encoding, gzip, chunked
+  HTTP, base64), no protocol parsers, **no inspection of encrypted traffic** (HTTPS/SSH
+  payloads are opaque).
