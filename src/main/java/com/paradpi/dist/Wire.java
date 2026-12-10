@@ -88,3 +88,92 @@ public final class Wire {
         }
         return message[0];
     }
+
+    // ------------------------------------------------------------------ CONFIG
+
+    public static byte[] encodeConfig(Config c) {
+        return build(out -> {
+            out.writeByte(CONFIG);
+            out.writeInt(c.threads);
+            out.writeInt(c.queueCapacity);
+            byte[] text = c.rulesText.getBytes(StandardCharsets.UTF_8);
+            out.writeInt(text.length);
+            out.write(text);
+        });
+    }
+
+    public static Config decodeConfig(byte[] msg) throws IOException {
+        DataInputStream in = open(msg, CONFIG);
+        int threads = in.readInt();
+        int queue = in.readInt();
+        byte[] text = new byte[checkedLength(in.readInt())];
+        in.readFully(text);
+        return new Config(threads, queue, new String(text, StandardCharsets.UTF_8));
+    }
+
+    // ------------------------------------------------------------------ BATCH
+
+    public static byte[] encodeBatch(List<Packet> packets) {
+        return build(out -> {
+            out.writeByte(BATCH);
+            out.writeInt(packets.size());
+            for (Packet p : packets) {
+                out.writeLong(p.getIndex());
+                out.writeLong(p.getTimestampMicros());
+                writeFlow(out, p.getFlow());
+                out.writeInt(p.getPayload().length);
+                out.write(p.getPayload());
+            }
+        });
+    }
+
+    public static List<Packet> decodeBatch(byte[] msg) throws IOException {
+        DataInputStream in = open(msg, BATCH);
+        int count = checkedLength(in.readInt());
+        List<Packet> packets = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            long index = in.readLong();
+            long time = in.readLong();
+            FlowKey flow = readFlow(in);
+            byte[] payload = new byte[checkedLength(in.readInt())];
+            in.readFully(payload);
+            packets.add(new Packet(index, time, flow, payload));
+        }
+        return packets;
+    }
+
+    // ------------------------------------------------------------------ END / ERROR
+
+    public static byte[] encodeEnd() {
+        return new byte[]{END};
+    }
+
+    public static byte[] encodeShutdown() {
+        return new byte[]{SHUTDOWN};
+    }
+
+    public static byte[] encodeError(String message) {
+        return build(out -> {
+            out.writeByte(ERROR);
+            out.writeUTF(message == null ? "unknown error" : message);
+        });
+    }
+
+    public static String decodeError(byte[] msg) throws IOException {
+        return open(msg, ERROR).readUTF();
+    }
+
+    // ------------------------------------------------------------------ RESULT
+
+    public static byte[] encodeResult(Result r) {
+        return build(out -> {
+            out.writeByte(RESULT);
+            out.writeLong(r.inspected);
+            out.writeLong(r.elapsedNanos);
+            out.writeInt(r.perThread.length);
+            for (long n : r.perThread) {
+                out.writeLong(n);
+            }
+            out.writeInt(r.alerts.size());
+            for (Alert a : r.alerts) {
+                out.writeLong(a.getPacketIndex());
