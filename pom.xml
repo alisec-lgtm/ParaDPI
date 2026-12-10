@@ -22,3 +22,6 @@
             <id>project-local</id>
             <url>file://${project.basedir}/lib/repo</url>
         </repository>
+    </repositories>
+
+    <dependencies>
