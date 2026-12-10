@@ -51,3 +51,55 @@ public final class MpiTransport implements Transport {
         return appArgs.clone();
     }
 
+    @Override
+    public int rank() {
+        return rank;
+    }
+
+    @Override
+    public int size() {
+        return size;
+    }
+
+    @Override
+    public void send(int dest, byte[] message) throws IOException {
+        try {
+            int[] length = {message.length};
+            MPI.COMM_WORLD.Send(length, 0, 1, MPI.INT, dest, TAG);
+            MPI.COMM_WORLD.Send(message, 0, message.length, MPI.BYTE, dest, TAG);
+        } catch (MPIException e) {
+            throw new IOException("MPI send to rank " + dest + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public byte[] receive(int source) throws IOException {
+        try {
+            int[] length = new int[1];
+            MPI.COMM_WORLD.Recv(length, 0, 1, MPI.INT, source, TAG);
+            if (length[0] < 0 || length[0] > Wire.MAX_MESSAGE_BYTES) {
+                throw new IOException("corrupted message length " + length[0] + " from rank " + source);
+            }
+            byte[] data = new byte[length[0]];
+            MPI.COMM_WORLD.Recv(data, 0, data.length, MPI.BYTE, source, TAG);
+            return data;
+        } catch (MPIException e) {
+            throw new IOException("MPI receive from rank " + source + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public String name() {
+        return "mpi";
+    }
+
+    /** Shuts MPI down. Must be the last MPI call of the process. */
+    @Override
+    public void close() throws IOException {
+        try {
+            MPI.Finalize();
+        } catch (MPIException e) {
+            throw new IOException("MPI finalize failed: " + e.getMessage(), e);
+        }
+    }
+}
