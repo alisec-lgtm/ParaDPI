@@ -86,3 +86,90 @@ public final class Benchmark {
             this.minMs = sorted[0];
             this.maxMs = sorted[sorted.length - 1];
             this.packetsPerSecond = packets / (medianMs / 1000.0);
+            this.alerts = alerts;
+            this.identical = identical;
+        }
+    }
+
+    /** The full benchmark result. */
+    public static final class Report {
+        public final List<Row> rows = new ArrayList<>();
+        public long packets;
+        public long payloadBytes;
+        public double parseMs;
+        public int cores;
+        public String javaVersion;
+        public int runs;
+    }
+
+    private Benchmark() {
+    }
+
+    /**
+     * Runs the benchmark.
+     *
+     * @param cfg      settings
+     * @param progress receives short status lines (may be null)
+     */
+    public static Report run(Config cfg, Consumer<String> progress) throws IOException, InterruptedException {
+        Consumer<String> log = progress == null ? s -> { } : progress;
+        if (cfg.runs < 1) {
+            throw new IllegalArgumentException("runs must be at least 1");
+        }
+        RuleSet rules = RuleLoader.loadFile(cfg.rules);
+        if (rules.loadedCount() == 0) {
+            throw new IOException("No valid rules in " + cfg.rules);
+        }
+        Inspector inspector = new Inspector(MatcherFactory.build(rules.getRules()));
+
+        log.accept("Loading " + cfg.pcap.getFileName() + " into memory ...");
+        long t0 = System.nanoTime();
+        List<Packet> packets = new ArrayList<>();
+        ReadStats stats = PcapReader.read(cfg.pcap, packets::add);
+        Report report = new Report();
+        report.parseMs = (System.nanoTime() - t0) / 1e6;
+        report.packets = packets.size();
+        report.payloadBytes = stats.payloadBytes.get();
+        report.cores = Runtime.getRuntime().availableProcessors();
+        report.javaVersion = System.getProperty("java.version");
+        report.runs = cfg.runs;
+        PacketSource source = PacketSource.ofList(packets, stats);
+
+        // Correctness reference.
+        List<Alert> reference = new SequentialEngine(inspector).run(source).getAlerts();
+
+        report.rows.add(measure("sequential", 1, new SequentialEngine(inspector), source, reference, cfg.runs, log));
+
+        List<Integer> threadList = new ArrayList<>(cfg.threads);
+        if (!threadList.contains(1)) {
+            threadList.add(0, 1); // the 1-thread run is the speedup reference
+        }
+        for (int t : threadList) {
+            report.rows.add(measure("threads=" + t, t,
+                    new ThreadedEngine(inspector, t, ThreadedEngine.DEFAULT_QUEUE_CAPACITY),
+                    source, reference, cfg.runs, log));
+        }
+        for (int r : cfg.ranks) {
+            int inspecting = (r == 1 ? 1 : r - 1) * cfg.threadsPerRank;
+            report.rows.add(measure("ranks=" + r + " x " + cfg.threadsPerRank + "t", inspecting,
+                    new LocalClusterEngine(rules, r, cfg.threadsPerRank, cfg.batch),
+                    source, reference, cfg.runs, log));
+        }
+
+        double oneThreadMs = report.rows.stream().filter(row -> row.config.equals("threads=1"))
+                .findFirst().orElseThrow().medianMs;
+        double sequentialMs = report.rows.get(0).medianMs; // first row is always "sequential"
+        for (Row row : report.rows) {
+            row.speedup = oneThreadMs / row.medianMs;
+            row.efficiency = row.speedup / row.inspectingThreads;
+            row.speedupVsSequential = sequentialMs / row.medianMs;
+        }
+        return report;
+    }
+
+    private static Row measure(String name, int inspectingThreads, InspectionEngine engine, PacketSource source,
+                               List<Alert> reference, int runs, Consumer<String> log)
+            throws IOException, InterruptedException {
+        log.accept("Running " + name + " (" + (runs + 1) + " runs, first is warm-up) ...");
+        double[] times = new double[runs];
+        boolean identical = true;
