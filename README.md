@@ -51,3 +51,13 @@ java -jar target/paradpi.jar gui
 | `inspect --pcap F --rules R [--mode seq\|threads\|ranks] [--threads N] [--ranks N] [--batch N] [--queue N] [--csv out.csv] [--show N]` | Inspect a capture. `seq` = single-threaded baseline, `threads` = thread pool (default), `ranks` = simulated distributed ranks, each with `--threads` threads. |
 | `generate --out F [--packets N] [--flows N] [--malicious PCT] [--seed N] [--no-noise]` | Write a synthetic capture (same seed → same file). |
 | `bench --pcap F --rules R [--threads 1,2,4,8] [--ranks 1,2,4] [--rank-threads N] [--runs N] [--csv results/benchmark.csv]` | Speedup / efficiency measurements plus correctness check. |
+| `master --pcap F --rules R --workers N [--port 5000] [--threads N]` | Rank 0 of a socket-based distributed run. |
+| `worker --host H [--port 5000]` | A worker rank that connects to the master (retries for 30 s). |
+| `gui` | Swing user interface: tabs Alerts, Benchmark (table + bar chart) and MPI (MPJ Express), which starts real MPI runs and the 1/2/4-rank MPI benchmark and shows their live output, table and chart. |
+| `help` | Usage text. |
+
+MPI runs use the separate entry point `com.paradpi.dist.MpiMain` (section 6.3).
+
+Input validation: files must exist, be readable and non-empty; the PCAP magic number is
+checked (both byte orders, micro- and nanosecond variants; PCAPNG gets a clear message);
+only Ethernet captures are accepted; threads 1–64; batch > 0; unknown or misspelled options
