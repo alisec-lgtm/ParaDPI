@@ -82,3 +82,87 @@ The port is compared with the packet's **destination** port. A packet raises at 
 alert per rule.
 
 ## 6. Distributed runs
+
+All three variants run the *same* `Coordinator` / `RankWorker` code; only the
+`Transport` differs. Rank 0 reads the capture and needs the files; the rules are sent
+to the workers inside the first message.
+
+### 6.1 Simulated ranks (one JVM, always available)
+```
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --mode ranks --ranks 4 --threads 2
+```
+
+### 6.2 TCP sockets (separate processes, one PC or several VMs, no MPI needed)
+One PC: `scripts\demo-socket.bat 2` (Windows) or `scripts/demo-socket.sh 2`.
+
+Several VMs (same `paradpi.jar` on every VM, Java 17+):
+```
+VM A (rank 0):  java -jar paradpi.jar master --pcap demo.pcap --rules default.rules --workers 2 --port 5000
+VM B, VM C:     java -jar paradpi.jar worker --host <IP of VM A> --port 5000
+```
+Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules file.
+
+### 6.3 MPI with MPJ Express
+1. Download `mpj-v0_44.zip` from <https://sourceforge.net/projects/mpjexpress/files/releases/>
+   and unzip it into `tools/` (so `tools/mpj-v0_44/lib/starter.jar` exists), or anywhere and
+   set `MPJ_HOME` to that folder.
+2. Build the jar (`mvnw.cmd package`).
+3. One machine, 4 ranks (multicore device):
+   ```
+   scripts\run-mpi.bat 4 samples\demo.pcap rules\default.rules 2
+   scripts/run-mpi.sh  4 samples/demo.pcap rules/default.rules 2
+   ```
+   which runs `java -jar %MPJ_HOME%\lib\starter.jar -np 4 -dev multicore -cp target\paradpi.jar com.paradpi.dist.MpiMain --pcap ... --rules ... --threads 2`.
+4. MPI benchmark with **1, 2 and 4 ranks** (1 warm-up run discarded + 5 measured runs each,
+   median reported, alerts compared with the sequential engine):
+   ```
+   scripts\bench-mpi.bat samples\demo.pcap rules\default.rules 2 5
+   scripts/bench-mpi.sh  samples/demo.pcap rules/default.rules 2 5
+   ```
+   Each rank count is one `MpiMain ... --runs 5 --bench-csv results/benchmark-mpi.csv` launch:
+   rank 0 loads the packets into memory, then the same MPI processes run the job 6 times
+   (worker ranks loop in `RankWorker.serve` until rank 0 sends `SHUTDOWN`). One CSV row per
+   rank count is appended to `results/benchmark-mpi.csv`. With `-np 1` there is no worker rank,
+   so rank 0 inspects with its own thread pool.
+
+**Running on several VMs (Linux, MPJ "niodev" cluster device)** – from the MPJ Express README:
+* Same Java version, the same MPJ Express folder and **the project at the same path** on every VM;
+  `MPJ_HOME` and `PATH=$MPJ_HOME/bin:$PATH` set on every VM.
+* A `machines` file listing one host name or IP per line (the first is rank 0).
+* `mpjboot machines` starts the MPJ daemons on all hosts (over SSH, so set up
+  **passwordless SSH** from the first VM to all others); `mpjhalt machines` stops them.
+* Firewall: allow the MPJ ports between the VMs – daemon ports **40055, 40052** and mpjrun
+  port **40002** (from `$MPJ_HOME/conf/mpjexpress.conf`) plus the ports niodev opens for data;
+  on a private lab network it is simplest to allow all traffic between the VMs.
+* Run: `DEVICE=niodev MACHINES=machines scripts/run-mpi.sh 4 samples/demo.pcap rules/default.rules 2`
+  (uses `mpjrun.sh -np 4 -dev niodev -machinesfile machines ...`). If MPJ picks the wrong
+  working directory, add `-wdir /path/to/project` (known MPJ issue).
+
+> **Verified MPI run (2026-12-08):** `scripts\run-mpi.bat 4` on the test machine
+> (MPJ Express 0.44, multicore device, JDK 21, 4 ranks = rank 0 + 3 worker ranks x 2
+> threads) on the 100,000-frame capture gave **3561 alerts, identical to the sequential
+> baseline**, with packets per worker rank 32678 / 34850 / 31453. Two single runs took
+> 2650.8 ms (first, cold JVM) and 1216.6 ms. These are single runs (no warm-up, no
+> median), so they are not part of the benchmark tables below; the median-based MPI
+> benchmark is `scripts\bench-mpi.bat` (step 4). Running across several
+> VMs (niodev) has **not** been tested; the steps above come from the MPJ Express README.
+> The socket variant (`scripts\demo-socket.bat 2`) gave the same 3561 alerts in 1896.4 ms
+> and 1403.8 ms.
+
+## 7. Results
+
+Raw data: `results/benchmark-100k.csv|.txt` and `results/benchmark-1m.csv|.txt`
+(reproduce with the `bench` command). Machine: Intel Core i5-8265U
+(4 physical cores, 8 logical CPUs with Hyper-Threading), 7.8 GB RAM, Windows 10, JDK 21.
+Method: packets read into memory once (file reading excluded), 1 warm-up run discarded,
+median of the measured runs, speedup relative to the 1-thread `ThreadedEngine`,
+efficiency = speedup / inspecting threads. "ranks" rows are **simulated ranks**
+(`LocalTransport`, one JVM, rank 0 only distributes), not MPI.
+
+**100,000-frame capture** (98,981 IPv4 packets, 47.9 MB payload, 26 rules, 5 measured runs):
+
+| config | inspecting threads | median ms | packets/s | speedup vs 1 thread | efficiency | speedup vs sequential | alerts |
+|---|---:|---:|---:|---:|---:|---:|---|
+| sequential | 1 | 1368.9 | 72,306 | 1.22x | – | 1.00x | 3561 identical |
+| threads=1 | 1 | 1673.5 | 59,146 | 1.00x | 1.00 | 0.82x | 3561 identical |
+| threads=2 | 2 | 907.0 | 109,129 | 1.85x | 0.92 | 1.51x | 3561 identical |
