@@ -16,3 +16,6 @@ tools/
 .project
 .settings/
 
+# MPJ Express runtime logs
+mpj*.log
+logs/
