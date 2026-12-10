@@ -166,3 +166,86 @@ efficiency = speedup / inspecting threads. "ranks" rows are **simulated ranks**
 | sequential | 1 | 1368.9 | 72,306 | 1.22x | – | 1.00x | 3561 identical |
 | threads=1 | 1 | 1673.5 | 59,146 | 1.00x | 1.00 | 0.82x | 3561 identical |
 | threads=2 | 2 | 907.0 | 109,129 | 1.85x | 0.92 | 1.51x | 3561 identical |
+| threads=4 | 4 | 519.1 | 190,665 | 3.22x | 0.81 | 2.64x | 3561 identical |
+| threads=8 | 8 | 427.7 | 231,419 | 3.91x | 0.49 | 3.20x | 3561 identical |
+| ranks=2 × 2 threads | 2 | 1003.4 | 98,647 | 1.67x | 0.83 | 1.36x | 3561 identical |
+| ranks=3 × 2 threads | 4 | 718.1 | 137,838 | 2.33x | 0.58 | 1.91x | 3561 identical |
+| ranks=4 × 2 threads | 6 | 571.8 | 173,092 | 2.93x | 0.49 | 2.39x | 3561 identical |
+
+**1,000,000-frame capture** (989,865 IPv4 packets, 480 MB payload, 3 measured runs, `-Xmx2g`):
+
+| config | inspecting threads | median ms | packets/s | speedup vs 1 thread | efficiency | speedup vs sequential | alerts |
+|---|---:|---:|---:|---:|---:|---:|---|
+| sequential | 1 | 13472.4 | 73,474 | 1.23x | – | 1.00x | 36266 identical |
+| threads=1 | 1 | 16612.0 | 59,588 | 1.00x | 1.00 | 0.81x | 36266 identical |
+| threads=2 | 2 | 9674.5 | 102,317 | 1.72x | 0.86 | 1.39x | 36266 identical |
+| threads=4 | 4 | 6344.5 | 156,019 | 2.62x | 0.65 | 2.12x | 36266 identical |
+| threads=8 | 8 | 4604.6 | 214,972 | 3.61x | 0.45 | 2.93x | 36266 identical |
+| ranks=2 × 2 threads | 2 | 11507.9 | 86,016 | 1.44x | 0.72 | 1.17x | 36266 identical |
+| ranks=4 × 2 threads | 6 | 6291.5 | 157,335 | 2.64x | 0.44 | 2.14x | 36266 identical |
+
+**Correctness:** in every run of every configuration the full sorted alert list was
+identical to the sequential baseline.
+
+**What the numbers say (and why scaling flattens):**
+* Up to 4 threads the speedup grows well (3.2x on 100k). From 4 to 8 threads it grows much
+  less: the CPU has only **4 physical cores**; threads 5–8 run on Hyper-Threading siblings
+  that share the same execution units.
+* There is **one reader/dispatcher thread** feeding all workers; it also needs a core, and
+  its share of the work cannot be parallelised (Amdahl's law).
+* `threads=1` is about 18 % **slower than the sequential baseline**: the same inspection
+  work plus handing every packet through a blocking queue to another thread. That is why
+  we also report "speedup vs sequential" (the real gain): about **3x with 8 threads**.
+* The 1 M capture scales a little worse than the 100k one: ~480 MB of payload in a 2 GB
+  heap on a machine with ~1.3 GB of free RAM during the test means more garbage
+  collection and memory-bandwidth pressure.
+* **Simulated ranks** are slower than threads with the same number of inspecting threads:
+  rank 0 must serialize every packet into a batch and each rank deserializes it again
+  (extra copies), and rank 0 does not inspect. With 2 ranks there is only one worker rank,
+  so it is barely better than 2 plain threads. These rows show the cost of the distributed
+  design inside one machine; real gains from ranks need several machines.
+* Timings on a laptop vary between runs (an earlier 100k run gave 4.42x for 8 threads);
+  min/max columns in the result files show the spread.
+
+## 8. Limitations (honest list)
+
+* **No TCP stream reassembly.** Every packet is inspected on its own, so a pattern split
+  across two TCP segments (e.g. `union sel` + `ect`) is **missed**. Out-of-order and
+  retransmitted segments are not handled either.
+* IPv4 only. IPv6, VLAN-tagged, ARP, ICMP and other frames are counted as *skipped*.
+  **IP fragments are skipped** (no reassembly).
+* Ethernet link type and classic `.pcap` only (no `.pcapng`, no live capture).
+* Literal patterns only: no regular expressions, no decoding (URL-encoding, gzip, chunked
+  HTTP, base64), no protocol parsers, **no inspection of encrypted traffic** (HTTPS/SSH
+  payloads are opaque).
+* Rules check the destination port only; the source port is not considered.
+* Payload bytes are scanned as ISO-8859-1 text; case-insensitive matching only folds ASCII A–Z.
+* The distributed coordinator (rank 0) reads and serializes all packets alone, so it
+  becomes the bottleneck as ranks are added; it does not inspect packets itself.
+* The socket transport is a star (workers talk only to rank 0) and is unencrypted and
+  unauthenticated – use it only on a trusted lab network.
+* The benchmark keeps the whole capture in memory; a 1 M packet capture needs a heap of
+  about 2 GB (`java -Xmx2g -jar ...`).
+
+## 9. Libraries
+
+| Library | Version | Purpose |
+|---|---|---|
+| `io.pkts:pkts-core` (+ `pkts-buffers`) | 3.0.18 | Pure-Java PCAP reading and Ethernet/IPv4/TCP/UDP field access (wrapped by `PcapReader`/`PacketParser`) |
+| `org.ahocorasick:ahocorasick` | 0.6.3 | Aho-Corasick automaton (wrapped by `MatcherFactory`/`Inspector`) |
+| MPJ Express `mpj.jar` | 0.44 | MPI for Java, only used by `MpiTransport`/`MpiMain`; kept in `lib/repo/` (project-local Maven repository) because it is not on Maven Central (MIT licence); not packed into our jar, `mpjrun` provides it |
+| `org.junit.jupiter:junit-jupiter` | 5.14.5 | Unit tests |
+| Swing, `java.util.concurrent` | JDK | GUI and threads |
+
+Versions were verified on Maven Central and by building on JDK 21 with `--release 17`.
+
+## 10. Project layout
+
+```
+src/main/java/com/paradpi/   model, rules, match, pcap, engine, dist, bench, gui, Main
+src/test/java/com/paradpi/   JUnit 5 tests (unit + end-to-end + distributed)
+rules/                       default.rules, invalid-examples.rules
+scripts/                     run-mpi.bat/.sh, bench-mpi.bat/.sh, demo-socket.bat/.sh
+results/                     benchmark CSV and tables (real measurements)
+lib/repo/                    MPJ Express API jar in a tiny local Maven repository (compile only)
+```
