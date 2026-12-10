@@ -68,3 +68,73 @@ public final class RankWorker {
                 return;
             }
             if (type == Wire.ERROR) {
+                System.err.println("Rank " + transport.rank() + ": coordinator aborted: " + Wire.decodeError(first));
+                return;
+            }
+            if (!handleJob(transport, first)) {
+                return;
+            }
+        }
+    }
+
+    /** One job: CONFIG (already received) → batches → END → send RESULT or ERROR. Returns false if rank 0 stopped mid-job. */
+    private static boolean handleJob(Transport transport, byte[] first) throws IOException, InterruptedException {
+        ThreadedEngine engine = null;
+        String failure = null;
+        try {
+            Wire.Config config = Wire.decodeConfig(first);
+            RuleSet rules = RuleLoader.parse(config.rulesText);
+            Inspector inspector = new Inspector(MatcherFactory.build(rules.getRules()));
+            engine = new ThreadedEngine(inspector, config.threads, config.queueCapacity, true);
+            engine.start();
+        } catch (IOException | RuntimeException e) {
+            failure = "setup failed: " + e.getMessage();
+        }
+
+        // Receive batches until END.
+        while (true) {
+            byte[] msg = transport.receive(0);
+            byte type = Wire.typeOf(msg);
+            if (type == Wire.END) {
+                break;
+            }
+            if (type == Wire.SHUTDOWN || type == Wire.ERROR) {
+                // Rank 0 gave up in the middle of a job: stop without replying.
+                if (engine != null) {
+                    engine.abort();
+                }
+                if (type == Wire.ERROR) {
+                    System.err.println("Rank " + transport.rank() + ": coordinator aborted: " + Wire.decodeError(msg));
+                }
+                return false;
+            }
+            if (failure != null) {
+                continue; // drain so rank 0 is never blocked; we already failed
+            }
+            try {
+                for (Packet p : Wire.decodeBatch(msg)) {
+                    engine.submit(p);
+                }
+            } catch (IOException | RuntimeException e) {
+                failure = "bad batch: " + e.getMessage();
+                engine.abort();
+            }
+        }
+
+        if (failure != null) {
+            if (engine != null) {
+                engine.abort();
+            }
+            transport.send(0, Wire.encodeError(failure));
+            return true;
+        }
+        try {
+            EngineResult r = engine.finish(new ReadStats());
+            transport.send(0, Wire.encodeResult(new Wire.Result(
+                    r.getPacketsInspected(), r.getElapsedNanos(), r.getPacketsPerWorker(), r.getAlerts())));
+        } catch (RuntimeException e) {
+            transport.send(0, Wire.encodeError("inspection failed: " + e.getMessage()));
+        }
+        return true;
+    }
+}
