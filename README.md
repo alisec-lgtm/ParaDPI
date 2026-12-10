@@ -93,3 +93,13 @@ java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/defa
 ```
 
 ### 6.2 TCP sockets (separate processes, one PC or several VMs, no MPI needed)
+One PC: `scripts\demo-socket.bat 2` (Windows) or `scripts/demo-socket.sh 2`.
+
+Several VMs (same `paradpi.jar` on every VM, Java 17+):
+```
+VM A (rank 0):  java -jar paradpi.jar master --pcap demo.pcap --rules default.rules --workers 2 --port 5000
+VM B, VM C:     java -jar paradpi.jar worker --host <IP of VM A> --port 5000
+```
+Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules file.
+
+### 6.3 MPI with MPJ Express
