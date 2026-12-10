@@ -73,3 +73,77 @@ public final class Args {
     public int integer(String name, int defaultValue, int min, int max) {
         long v = longValue(name, defaultValue, min, max);
         return (int) v;
+    }
+
+    /** A long option that must be within [min, max]. */
+    public long longValue(String name, long defaultValue, long min, long max) {
+        used.add(name);
+        String s = values.get(name);
+        if (s == null) {
+            return defaultValue;
+        }
+        long v;
+        try {
+            v = Long.parseLong(s.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("--" + name + " must be a whole number, got '" + s + "'");
+        }
+        if (v < min || v > max) {
+            throw new IllegalArgumentException("--" + name + " must be between " + min + " and " + max + ", got " + v);
+        }
+        return v;
+    }
+
+    /** A decimal option that must be within [min, max]. */
+    public double decimal(String name, double defaultValue, double min, double max) {
+        used.add(name);
+        String s = values.get(name);
+        if (s == null) {
+            return defaultValue;
+        }
+        double v;
+        try {
+            v = Double.parseDouble(s.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("--" + name + " must be a number, got '" + s + "'");
+        }
+        if (v < min || v > max) {
+            throw new IllegalArgumentException("--" + name + " must be between " + min + " and " + max + ", got " + s);
+        }
+        return v;
+    }
+
+    /** A comma separated list of integers, e.g. "1,2,4,8", each within [min, max]. */
+    public List<Integer> intList(String name, String defaultValue, int min, int max) {
+        used.add(name);
+        String s = values.getOrDefault(name, defaultValue);
+        List<Integer> list = new ArrayList<>();
+        for (String part : s.split(",")) {
+            int v;
+            try {
+                v = Integer.parseInt(part.trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("--" + name + " must be numbers separated by commas, got '" + s + "'");
+            }
+            if (v < min || v > max) {
+                throw new IllegalArgumentException("--" + name + " values must be between " + min + " and " + max + ", got " + v);
+            }
+            list.add(v);
+        }
+        return list;
+    }
+
+    /** Fails if the user typed an option that the command never asked for (likely a typo). */
+    public void rejectUnknown() {
+        for (String name : values.keySet()) {
+            if (!used.contains(name)) {
+                throw new IllegalArgumentException("Unknown option --" + name);
+            }
+        }
+        for (String name : flags) {
+            if (!used.contains(name)) {
+                throw new IllegalArgumentException("Unknown option --" + name);
+            }
+        }
+    }
+}
