@@ -72,3 +72,13 @@ id|protocol|dstPort|pattern|caseSensitive|severity|description
 1001|TCP|80|/etc/passwd|true|HIGH|Path traversal attempt
 1002|TCP|80|union select|false|HIGH|SQL injection
 1003|ANY|ANY|cmd.exe|false|MEDIUM|Windows shell string
+```
+Rejected (with a message, the rest still loads): wrong number of fields, non-numeric /
+non-positive / duplicate id, protocol not TCP/UDP/ANY, port not 1–65535/ANY, empty or
+>256-character pattern, non-Latin-1 characters, caseSensitive not true/false, severity not
+LOW/MEDIUM/HIGH. `rules/invalid-examples.rules` demonstrates every case.
+
+The port is compared with the packet's **destination** port. A packet raises at most one
+alert per rule.
+
+## 6. Distributed runs
