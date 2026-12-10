@@ -134,3 +134,14 @@ Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules
 * Firewall: allow the MPJ ports between the VMs – daemon ports **40055, 40052** and mpjrun
   port **40002** (from `$MPJ_HOME/conf/mpjexpress.conf`) plus the ports niodev opens for data;
   on a private lab network it is simplest to allow all traffic between the VMs.
+* Run: `DEVICE=niodev MACHINES=machines scripts/run-mpi.sh 4 samples/demo.pcap rules/default.rules 2`
+  (uses `mpjrun.sh -np 4 -dev niodev -machinesfile machines ...`). If MPJ picks the wrong
+  working directory, add `-wdir /path/to/project` (known MPJ issue).
+
+> **Verified MPI run (2026-12-08):** `scripts\run-mpi.bat 4` on the test machine
+> (MPJ Express 0.44, multicore device, JDK 21, 4 ranks = rank 0 + 3 worker ranks x 2
+> threads) on the 100,000-frame capture gave **3561 alerts, identical to the sequential
+> baseline**, with packets per worker rank 32678 / 34850 / 31453. Two single runs took
+> 2650.8 ms (first, cold JVM) and 1216.6 ms. These are single runs (no warm-up, no
+> median), so they are not part of the benchmark tables below; the median-based MPI
+> benchmark is `scripts\bench-mpi.bat` (step 4). Running across several
