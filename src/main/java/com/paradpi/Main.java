@@ -1,0 +1,97 @@
+package com.paradpi;
+
+import com.paradpi.bench.Benchmark;
+import com.paradpi.bench.SyntheticPcapGenerator;
+import com.paradpi.dist.Coordinator;
+import com.paradpi.dist.LocalClusterEngine;
+import com.paradpi.dist.RankWorker;
+import com.paradpi.dist.SocketTransport;
+import com.paradpi.gui.MainWindow;
+import com.paradpi.engine.EngineResult;
+import com.paradpi.engine.InspectionEngine;
+import com.paradpi.engine.Reports;
+import com.paradpi.engine.SequentialEngine;
+import com.paradpi.engine.ThreadedEngine;
+import com.paradpi.match.Inspector;
+import com.paradpi.match.MatcherFactory;
+import com.paradpi.pcap.PacketSource;
+import com.paradpi.pcap.PcapReader;
+import com.paradpi.rules.RuleLoader;
+import com.paradpi.rules.RuleSet;
+
+import java.awt.GraphicsEnvironment;
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Set;
+
+/**
+ * Command line entry point. Run without arguments to see the usage text.
+ *
+ * <p>Errors are printed as one clear line (never a raw stack trace). Exit codes:
+ * 0 = success, 1 = runtime error (bad file, ...), 2 = bad command line.
+ */
+public final class Main {
+
+    private static final String USAGE = String.join(System.lineSeparator(),
+            "ParaDPI - parallel deep packet inspection",
+            "",
+            "Usage: java -jar paradpi.jar <command> [options]",
+            "",
+            "Commands:",
+            "  inspect   --pcap FILE --rules FILE [--mode seq|threads|ranks] [--threads N]",
+            "            [--ranks N] [--batch N] [--queue N] [--csv alerts.csv] [--show N]",
+            "      Inspect a capture. --mode seq is the single-threaded baseline,",
+            "      --mode ranks simulates N MPI ranks inside this JVM (each with --threads threads).",
+            "      Defaults: --mode threads --threads <cores> --ranks 4 --batch 1000 --queue 1024 --show 20",
+            "",
+            "  master    --pcap FILE --rules FILE --workers N [--port 5000] [--threads N] [--batch N]",
+            "            [--timeout SECONDS] [--csv alerts.csv] [--show N]",
+            "      Distributed run over TCP sockets: rank 0, waits for N workers to connect.",
+            "",
+            "  worker    --host HOST [--port 5000] [--timeout SECONDS]",
+            "      Distributed run over TCP sockets: a worker rank that connects to the master.",
+            "",
+            "  bench     --pcap FILE --rules FILE [--threads 1,2,4,8] [--ranks 1,2,4]",
+            "            [--rank-threads N] [--runs 5] [--csv results/benchmark.csv]",
+            "      Measure speedup and check that every configuration gives identical alerts.",
+            "",
+            "  gui       Open the graphical interface (also the default when no command is given",
+            "            on a desktop).",
+            "",
+            "  MPI runs use a separate entry point, see README: com.paradpi.dist.MpiMain",
+            "",
+            "  generate  --out FILE [--packets N] [--flows N] [--malicious PCT] [--seed N] [--no-noise]",
+            "      Write a synthetic test capture. Defaults: 100000 packets, 5000 flows, 5%, seed 42.",
+            "",
+            "  help      Show this text.");
+
+    private Main() {
+    }
+
+    /** Program start. */
+    public static void main(String[] args) {
+        int code = run(args);
+        if (code >= 0) {
+            System.exit(code);
+        }
+    }
+
+    /**
+     * Runs one command and returns the exit code (separate from main() so it can be tested).
+     */
+    static int run(String[] args) {
+        if (args.length == 0 && !GraphicsEnvironment.isHeadless()) {
+            MainWindow.open(); // double-clicking the jar opens the GUI
+            return -1;         // -1 = keep running (the window owns the program now)
+        }
+        if (args.length == 0 || args[0].equals("help") || args[0].equals("--help") || args[0].equals("-h")) {
+            System.out.println(USAGE);
+            return 0;
+        }
+        String command = args[0];
+        String[] rest = Arrays.copyOfRange(args, 1, args.length);
+        try {
+            switch (command) {
