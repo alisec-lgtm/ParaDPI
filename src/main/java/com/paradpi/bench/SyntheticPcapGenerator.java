@@ -78,3 +78,82 @@ public final class SyntheticPcapGenerator {
         "session", "token", "cache", "control", "public", "max", "age", "json", "html", "home",
         "news", "sports", "weather", "search", "results", "item", "price", "cart", "checkout",
     };
+
+    private static final int[] SERVICE_PORTS = {80, 443, 53, 22, 21};
+    private static final int[] SERVICE_WEIGHTS = {60, 15, 15, 5, 5}; // percent
+
+    private SyntheticPcapGenerator() {
+    }
+
+    /**
+     * Writes a synthetic capture.
+     *
+     * @param file   output .pcap file (overwritten)
+     * @param config generator settings
+     * @return a short summary of what was written
+     */
+    public static Summary generate(Path file, Config config) throws IOException {
+        if (config.packets <= 0) throw new IllegalArgumentException("packets must be > 0");
+        if (config.flows <= 0) throw new IllegalArgumentException("flows must be > 0");
+        if (config.maliciousPercent < 0 || config.maliciousPercent > 100) {
+            throw new IllegalArgumentException("malicious percent must be 0-100");
+        }
+
+        if (file.toAbsolutePath().getParent() != null) {
+            Files.createDirectories(file.toAbsolutePath().getParent()); // e.g. create "samples/"
+        }
+        Random rnd = new Random(config.seed);
+        FlowKey[] flows = new FlowKey[config.flows];
+        for (int i = 0; i < flows.length; i++) {
+            int client = FlowKey.ipFromString("10.0.0.0") | (rnd.nextInt(1 << 20) + 1);
+            int server = FlowKey.ipFromString("192.168.1.0") | (rnd.nextInt(50) + 1);
+            int port = pickService(rnd);
+            int proto = (port == 53) ? FlowKey.PROTO_UDP : FlowKey.PROTO_TCP;
+            flows[i] = new FlowKey(client, server, 1024 + rnd.nextInt(64000), port, proto);
+        }
+
+        Summary summary = new Summary();
+        long time = 1_767_225_600_000_000L; // 2026-01-01 00:00:00 UTC in microseconds
+        try (PcapWriter w = PcapWriter.create(file)) {
+            for (long i = 0; i < config.packets; i++) {
+                time += 5 + rnd.nextInt(20);
+                byte[] frame;
+                if (config.noise && rnd.nextInt(1000) < 10) {
+                    frame = noiseFrame(rnd);
+                    summary.noiseFrames++;
+                } else {
+                    FlowKey f = flows[rnd.nextInt(flows.length)];
+                    boolean toServer = rnd.nextInt(100) < 70;
+                    boolean malicious = toServer && rnd.nextDouble() * 100.0 < config.maliciousPercent;
+                    byte[] payload = payload(rnd, f.getDstPort(), toServer, malicious);
+                    if (malicious) {
+                        summary.maliciousPackets++;
+                    }
+                    frame = build(f, toServer, payload, i);
+                }
+                w.writePacket(time, frame);
+                summary.framesWritten++;
+                summary.bytesWritten += PcapReader.RECORD_HEADER_SIZE + frame.length;
+            }
+        }
+        summary.bytesWritten += PcapReader.GLOBAL_HEADER_SIZE;
+        return summary;
+    }
+
+    private static int pickService(Random rnd) {
+        int r = rnd.nextInt(100);
+        int sum = 0;
+        for (int i = 0; i < SERVICE_PORTS.length; i++) {
+            sum += SERVICE_WEIGHTS[i];
+            if (r < sum) {
+                return SERVICE_PORTS[i];
+            }
+        }
+        return 80;
+    }
+
+    private static byte[] build(FlowKey f, boolean toServer, byte[] payload, long seq) {
+        int srcIp = toServer ? f.getSrcIp() : f.getDstIp();
+        int dstIp = toServer ? f.getDstIp() : f.getSrcIp();
+        int srcPort = toServer ? f.getSrcPort() : f.getDstPort();
+        int dstPort = toServer ? f.getDstPort() : f.getSrcPort();
