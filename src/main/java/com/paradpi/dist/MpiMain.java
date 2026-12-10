@@ -78,3 +78,82 @@ public final class MpiMain {
                 runCoordinator(mpi);
             } else {
                 RankWorker.serve(mpi); // handles one or many jobs until SHUTDOWN / ERROR
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("Rank " + mpi.rank() + " interrupted.");
+        } catch (Exception e) {
+            System.err.println("Rank " + mpi.rank() + " error: " + e.getMessage());
+        } finally {
+            try {
+                mpi.close();
+            } catch (Exception e) {
+                System.err.println("Rank " + mpi.rank() + ": " + e.getMessage());
+            }
+        }
+    }
+
+    private static void runCoordinator(MpiTransport mpi) throws Exception {
+        RuleSet rules;
+        Path pcap;
+        int threads;
+        int batch;
+        String csv;
+        int show;
+        int runs;
+        String benchCsv;
+        String device;
+        try {
+            Args a = new Args(mpi.getAppArgs(), Set.of());
+            pcap = a.path("pcap");
+            Path rulesFile = a.path("rules");
+            threads = a.integer("threads", 2, 1, 64);
+            batch = a.integer("batch", Coordinator.DEFAULT_BATCH, 1, 1_000_000);
+            csv = a.string("csv", null);
+            show = a.integer("show", 20, 0, Integer.MAX_VALUE);
+            runs = a.integer("runs", 0, 0, 100);
+            benchCsv = a.string("bench-csv", null);
+            device = a.string("device", "multicore");
+            a.rejectUnknown();
+            PcapReader.checkFile(pcap);
+            rules = RuleLoader.loadFile(rulesFile);
+        } catch (Exception e) {
+            // The worker ranks are already waiting for us: tell them to stop, otherwise
+            // they would wait forever.
+            sendToWorkers(mpi, Wire.encodeError(e.getMessage()));
+            throw e;
+        }
+
+        try {
+            for (String err : rules.getErrors()) {
+                System.err.println("Rule rejected: " + err);
+            }
+            if (runs > 0) {
+                runBenchmark(mpi, pcap, rules, threads, batch, runs, benchCsv, device);
+            } else {
+                runOnce(mpi, pcap, rules, threads, batch, csv, show);
+            }
+        } finally {
+            // All jobs are done (or one failed): let the worker ranks finish.
+            sendToWorkers(mpi, Wire.encodeShutdown());
+        }
+    }
+
+    private static void sendToWorkers(MpiTransport mpi, byte[] msg) {
+        for (int r = 1; r < mpi.size(); r++) {
+            try {
+                mpi.send(r, msg);
+            } catch (Exception e) {
+                System.err.println("Rank 0: could not reach rank " + r + ": " + e.getMessage());
+            }
+        }
+    }
+
+    private static void runOnce(MpiTransport mpi, Path pcap, RuleSet rules, int threads, int batch,
+                                String csv, int show) throws Exception {
+        System.out.println("MPI world size " + mpi.size() + ", inspecting " + pcap + " ...");
+        EngineResult result = Coordinator.run(mpi, PacketSource.ofFile(pcap), rules, threads, batch);
+        Reports.printSummary(System.out, rules, result, show);
+        if (csv != null) {
+            Reports.writeAlertsCsv(Path.of(csv), result.getAlerts());
+            System.out.println("Alerts written to " + csv);
