@@ -72,3 +72,77 @@ public final class Coordinator {
 
         // 1. Configuration for every worker.
         byte[] config = Wire.encodeConfig(new Wire.Config(threadsPerRank,
+                ThreadedEngine.DEFAULT_QUEUE_CAPACITY, rules.getSourceText()));
+        for (int r = 1; r < size; r++) {
+            transport.send(r, config);
+        }
+
+        // 2. Read and route packets in batches.
+        List<List<Packet>> batches = new ArrayList<>(workers);
+        for (int i = 0; i < workers; i++) {
+            batches.add(new ArrayList<>(batchSize));
+        }
+        ReadStats stats;
+        try {
+            stats = source.readAll(packet -> {
+                int w = Math.floorMod(packet.getFlow().symmetricHash(), workers);
+                List<Packet> batch = batches.get(w);
+                batch.add(packet);
+                if (batch.size() >= batchSize) {
+                    sendBatch(transport, w + 1, batch);
+                }
+            });
+        } catch (BatchSendException e) {
+            throw (IOException) e.getCause();
+        }
+
+        // 3. Flush partial batches, then tell every worker we are done.
+        for (int w = 0; w < workers; w++) {
+            if (!batches.get(w).isEmpty()) {
+                sendBatch(transport, w + 1, batches.get(w));
+            }
+            transport.send(w + 1, Wire.encodeEnd());
+        }
+
+        // 4. Gather results.
+        List<Alert> alerts = new ArrayList<>();
+        long inspected = 0;
+        long[] perRank = new long[workers];
+        List<String> failures = new ArrayList<>();
+        for (int r = 1; r < size; r++) {
+            byte[] msg = transport.receive(r);
+            if (Wire.typeOf(msg) == Wire.ERROR) {
+                failures.add("rank " + r + ": " + Wire.decodeError(msg));
+                continue;
+            }
+            Wire.Result res = Wire.decodeResult(msg, rules);
+            alerts.addAll(res.alerts);
+            inspected += res.inspected;
+            perRank[r - 1] = res.inspected;
+        }
+        if (!failures.isEmpty()) {
+            throw new IOException("Worker rank(s) failed: " + String.join("; ", failures));
+        }
+        alerts.sort(Alert.ORDER);
+        long elapsed = System.nanoTime() - start;
+        return new EngineResult(mode, alerts, stats, inspected, perRank, elapsed);
+    }
+
+    /** Sends a batch and empties the list so it can be filled again. */
+    private static void sendBatch(Transport t, int dest, List<Packet> batch) throws InterruptedException {
+        try {
+            t.send(dest, Wire.encodeBatch(batch));
+        } catch (IOException e) {
+            // PacketSink may only throw InterruptedException, so wrap; run() unwraps it.
+            throw new BatchSendException(e);
+        }
+        batch.clear();
+    }
+
+    /** Carries an IOException out of the packet callback. */
+    static final class BatchSendException extends RuntimeException {
+        BatchSendException(IOException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+}
