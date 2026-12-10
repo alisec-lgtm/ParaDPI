@@ -4,3 +4,6 @@ target/
 # Downloaded tools (MPJ Express distribution etc.) - see README for download steps
 tools/
 
+# Generated packet captures can be large; regenerate them with the "generate" command
+*.pcap
+!src/test/resources/**/*.pcap
