@@ -124,3 +124,13 @@ Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules
    (worker ranks loop in `RankWorker.serve` until rank 0 sends `SHUTDOWN`). One CSV row per
    rank count is appended to `results/benchmark-mpi.csv`. With `-np 1` there is no worker rank,
    so rank 0 inspects with its own thread pool.
+
+**Running on several VMs (Linux, MPJ "niodev" cluster device)** – from the MPJ Express README:
+* Same Java version, the same MPJ Express folder and **the project at the same path** on every VM;
+  `MPJ_HOME` and `PATH=$MPJ_HOME/bin:$PATH` set on every VM.
+* A `machines` file listing one host name or IP per line (the first is rank 0).
+* `mpjboot machines` starts the MPJ daemons on all hosts (over SSH, so set up
+  **passwordless SSH** from the first VM to all others); `mpjhalt machines` stops them.
+* Firewall: allow the MPJ ports between the VMs – daemon ports **40055, 40052** and mpjrun
+  port **40002** (from `$MPJ_HOME/conf/mpjexpress.conf`) plus the ports niodev opens for data;
+  on a private lab network it is simplest to allow all traffic between the VMs.
