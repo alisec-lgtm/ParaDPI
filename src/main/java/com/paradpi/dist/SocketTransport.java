@@ -58,3 +58,63 @@ public final class SocketTransport implements Transport {
         ServerSocket server = new ServerSocket();
         server.setReuseAddress(true);
         server.bind(new InetSocketAddress(port));
+        server.setSoTimeout(timeoutMs);
+        SocketTransport t = new SocketTransport(0, workers + 1, server);
+        try {
+            for (int r = 1; r <= workers; r++) {
+                System.out.println("Waiting for worker " + r + " of " + workers + " on port " + port + " ...");
+                Socket s;
+                try {
+                    s = server.accept();
+                } catch (SocketTimeoutException e) {
+                    throw new IOException("Timed out waiting for worker " + r + " of " + workers
+                            + ". Are the workers started and is port " + port + " open in the firewall?");
+                }
+                t.attach(r, s);
+                t.outputs[r].writeInt(r);           // your rank
+                t.outputs[r].writeInt(workers + 1); // world size
+                t.outputs[r].flush();
+                System.out.println("Worker " + r + " connected from " + s.getRemoteSocketAddress());
+            }
+        } catch (IOException e) {
+            t.close();
+            throw e;
+        }
+        return t;
+    }
+
+    /**
+     * A worker rank: connects to rank 0 and learns its rank number.
+     *
+     * @param host      address of the machine running rank 0
+     * @param port      its port
+     * @param timeoutMs connect timeout
+     */
+    public static SocketTransport connect(String host, int port, int timeoutMs) throws IOException {
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress(host, port), timeoutMs);
+            DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
+            int rank = in.readInt();
+            int size = in.readInt();
+            if (rank < 1 || size < 2 || rank >= size) {
+                throw new IOException("bad handshake from coordinator (rank " + rank + ", size " + size + ")");
+            }
+            SocketTransport t = new SocketTransport(rank, size, null);
+            t.sockets[0] = s;
+            t.inputs[0] = in;
+            t.outputs[0] = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 1 << 16));
+            return t;
+        } catch (IOException e) {
+            s.close();
+            throw new IOException("Could not connect to coordinator " + host + ":" + port + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    private void attach(int peer, Socket s) throws IOException {
+        s.setTcpNoDelay(true);
+        sockets[peer] = s;
+        inputs[peer] = new DataInputStream(new BufferedInputStream(s.getInputStream(), 1 << 16));
+        outputs[peer] = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 1 << 16));
+    }
+
