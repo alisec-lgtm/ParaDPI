@@ -187,3 +187,13 @@ efficiency = speedup / inspecting threads. "ranks" rows are **simulated ranks**
 **Correctness:** in every run of every configuration the full sorted alert list was
 identical to the sequential baseline.
 
+**What the numbers say (and why scaling flattens):**
+* Up to 4 threads the speedup grows well (3.2x on 100k). From 4 to 8 threads it grows much
+  less: the CPU has only **4 physical cores**; threads 5–8 run on Hyper-Threading siblings
+  that share the same execution units.
+* There is **one reader/dispatcher thread** feeding all workers; it also needs a core, and
+  its share of the work cannot be parallelised (Amdahl's law).
+* `threads=1` is about 18 % **slower than the sequential baseline**: the same inspection
+  work plus handing every packet through a blocking queue to another thread. That is why
+  we also report "speedup vs sequential" (the real gain): about **3x with 8 threads**.
+* The 1 M capture scales a little worse than the 100k one: ~480 MB of payload in a 2 GB
