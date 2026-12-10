@@ -114,3 +114,13 @@ Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules
    ```
    which runs `java -jar %MPJ_HOME%\lib\starter.jar -np 4 -dev multicore -cp target\paradpi.jar com.paradpi.dist.MpiMain --pcap ... --rules ... --threads 2`.
 4. MPI benchmark with **1, 2 and 4 ranks** (1 warm-up run discarded + 5 measured runs each,
+   median reported, alerts compared with the sequential engine):
+   ```
+   scripts\bench-mpi.bat samples\demo.pcap rules\default.rules 2 5
+   scripts/bench-mpi.sh  samples/demo.pcap rules/default.rules 2 5
+   ```
+   Each rank count is one `MpiMain ... --runs 5 --bench-csv results/benchmark-mpi.csv` launch:
+   rank 0 loads the packets into memory, then the same MPI processes run the job 6 times
+   (worker ranks loop in `RankWorker.serve` until rank 0 sends `SHUTDOWN`). One CSV row per
+   rank count is appended to `results/benchmark-mpi.csv`. With `-np 1` there is no worker rank,
+   so rank 0 inspects with its own thread pool.
