@@ -95,3 +95,100 @@ public final class Main {
         String[] rest = Arrays.copyOfRange(args, 1, args.length);
         try {
             switch (command) {
+                case "inspect":
+                    return inspect(rest);
+                case "generate":
+                    return generate(rest);
+                case "master":
+                    return master(rest);
+                case "worker":
+                    return worker(rest);
+                case "bench":
+                    return Benchmark.runFromCli(new Args(rest, Set.of()));
+                case "gui":
+                    if (GraphicsEnvironment.isHeadless()) {
+                        throw new IOException("No display available for the GUI.");
+                    }
+                    MainWindow.open();
+                    return -1;
+                default:
+                    throw new IllegalArgumentException("Unknown command '" + command + "'");
+            }
+        } catch (IllegalArgumentException e) {
+            // The error first, then the usage text (required: "CLI prints usage on bad arguments").
+            System.err.println("Error: " + e.getMessage());
+            System.err.println();
+            System.err.println(USAGE);
+            return 2;
+        } catch (NoSuchFileException e) {
+            // Java's message is only the path, so say what it means.
+            System.err.println("Error: file or folder not found: " + e.getMessage());
+            return 1;
+        } catch (AccessDeniedException e) {
+            System.err.println("Error: access denied: " + e.getMessage());
+            return 1;
+        } catch (IOException e) {
+            System.err.println("Error: " + e.getMessage());
+            return 1;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("Interrupted.");
+            return 1;
+        } catch (RuntimeException e) {
+            // Unexpected bug: still one clear line, plus the type to help debugging.
+            System.err.println("Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return 1;
+        }
+    }
+
+    /** Number of CPU cores, limited to the allowed thread range. */
+    static int defaultThreads() {
+        return Math.max(1, Math.min(ThreadedEngine.MAX_THREADS, Runtime.getRuntime().availableProcessors()));
+    }
+
+    private static int inspect(String[] argv) throws IOException, InterruptedException {
+        Args a = new Args(argv, Set.of());
+        Path pcap = a.path("pcap");
+        Path rulesFile = a.path("rules");
+        String mode = a.string("mode", "threads");
+        int threads = a.integer("threads", defaultThreads(), 1, ThreadedEngine.MAX_THREADS);
+        int ranks = a.integer("ranks", 4, 1, 64);
+        int batch = a.integer("batch", Coordinator.DEFAULT_BATCH, 1, 1_000_000);
+        int queue = a.integer("queue", ThreadedEngine.DEFAULT_QUEUE_CAPACITY, 1, 1_000_000);
+        String csv = a.string("csv", null);
+        int show = a.integer("show", 20, 0, Integer.MAX_VALUE);
+        a.rejectUnknown();
+
+        PcapReader.checkFile(pcap); // fail early with a clear message
+        RuleSet rules = loadRules(rulesFile);
+        Inspector inspector = new Inspector(MatcherFactory.build(rules.getRules()));
+
+        InspectionEngine engine;
+        switch (mode) {
+            case "seq":
+                engine = new SequentialEngine(inspector);
+                break;
+            case "threads":
+                engine = new ThreadedEngine(inspector, threads, queue);
+                break;
+            case "ranks":
+                engine = new LocalClusterEngine(rules, ranks, threads, batch);
+                break;
+            default:
+                throw new IllegalArgumentException("--mode must be seq, threads or ranks, got '" + mode + "'");
+        }
+
+        System.out.println("Inspecting " + pcap + " with " + engine.describe() + " ...");
+        EngineResult result = engine.run(PacketSource.ofFile(pcap));
+        report(rules, result, csv, show);
+        return 0;
+    }
+
+    private static void report(RuleSet rules, EngineResult result, String csv, int show) throws IOException {
+        Reports.printSummary(System.out, rules, result, show);
+        if (csv != null) {
+            Reports.writeAlertsCsv(Path.of(csv), result.getAlerts());
+            System.out.println("Alerts written to " + csv);
+        }
+    }
+
