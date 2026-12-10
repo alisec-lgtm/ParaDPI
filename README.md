@@ -9,3 +9,13 @@ runs in parallel on two levels:
    **MPI (MPJ Express)**, plain **TCP sockets**, or **simulated ranks** in one JVM.
 
 Every parallel mode is checked against a simple single-threaded baseline: they must
+produce exactly the same alerts.
+
+* Design and the Aho-Corasick explanation: [ARCHITECTURE.md](ARCHITECTURE.md)
+* What each team member presents: [MODULES.md](MODULES.md)
+
+---
+
+## 1. Requirements
+
+* **JDK 17 or newer** (tested with Temurin JDK 21 on Windows 10). `java -version` must work.
