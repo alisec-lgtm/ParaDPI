@@ -118,3 +118,62 @@ public final class SocketTransport implements Transport {
         outputs[peer] = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 1 << 16));
     }
 
+    @Override
+    public int rank() {
+        return rank;
+    }
+
+    @Override
+    public int size() {
+        return size;
+    }
+
+    @Override
+    public void send(int dest, byte[] message) throws IOException {
+        DataOutputStream out = peer(outputs, dest);
+        out.writeInt(message.length);
+        out.write(message);
+        out.flush();
+    }
+
+    @Override
+    public byte[] receive(int source) throws IOException {
+        DataInputStream in = peer(inputs, source);
+        int length = in.readInt();
+        if (length < 0 || length > Wire.MAX_MESSAGE_BYTES) {
+            throw new IOException("corrupted message length " + length + " from rank " + source);
+        }
+        byte[] data = new byte[length];
+        in.readFully(data);
+        return data;
+    }
+
+    private <T> T peer(T[] array, int r) {
+        if (r < 0 || r >= size || array[r] == null) {
+            throw new IllegalArgumentException("rank " + rank + " has no connection to rank " + r
+                    + " (socket transport is a star: workers only talk to rank 0)");
+        }
+        return array[r];
+    }
+
+    @Override
+    public String name() {
+        return "socket";
+    }
+
+    @Override
+    public void close() throws IOException {
+        for (Socket s : sockets) {
+            if (s != null) {
+                try {
+                    s.close();
+                } catch (IOException ignored) {
+                    // closing anyway; nothing useful to do
+                }
+            }
+        }
+        if (server != null) {
+            server.close();
+        }
+    }
+}
