@@ -1,0 +1,11 @@
+# Demo file for input validation: most lines below are WRONG on purpose.
+# Load it to see how ParaDPI reports bad rules without crashing.
+5001|TCP|80|good rule|false|LOW|This line is valid
+5002|TCP|80|missing fields|true|HIGH
+abc|TCP|80|bad id|true|HIGH|Id is not a number
+5003|ICMP|80|bad protocol|true|HIGH|Protocol must be TCP, UDP or ANY
+5004|TCP|70000|bad port|true|HIGH|Port out of range
+5005|TCP|80||true|HIGH|Empty pattern
+5006|TCP|80|bad flag|yes|HIGH|caseSensitive must be true or false
+5007|TCP|80|bad severity|true|CRITICAL|Severity must be LOW, MEDIUM or HIGH
+5001|TCP|80|duplicate|true|LOW|Duplicate id
