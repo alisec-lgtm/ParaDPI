@@ -19,3 +19,6 @@
     <repositories>
         <!-- Holds only the MPJ Express jar (see the dependency below). -->
         <repository>
+            <id>project-local</id>
+            <url>file://${project.basedir}/lib/repo</url>
+        </repository>
