@@ -10,3 +10,6 @@
     <packaging>jar</packaging>
     <name>ParaDPI - Parallel Deep Packet Inspection</name>
 
+    <properties>
+        <!-- We target Java 17 (works on any JDK 17 or newer). -->
+        <maven.compiler.release>17</maven.compiler.release>
