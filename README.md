@@ -19,3 +19,14 @@ produce exactly the same alerts.
 ## 1. Requirements
 
 * **JDK 17 or newer** (tested with Temurin JDK 21 on Windows 10). `java -version` must work.
+* **No Maven installation needed:** the Maven Wrapper (`mvnw` / `mvnw.cmd`) downloads
+  Maven 3.9 automatically on the first build (needs internet once).
+* For real MPI runs only: **MPJ Express 0.44** (see section 6.3).
+
+## 2. Build and test (one command each)
+
+```
+Windows:   mvnw.cmd package          Linux/macOS:   ./mvnw package
+```
+This compiles, runs all unit tests, and creates **`target/paradpi.jar`** (one runnable jar
+with all libraries inside). Tests only: `mvnw.cmd test`.
