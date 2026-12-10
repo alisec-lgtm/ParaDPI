@@ -3,7 +3,6 @@ target/
 
 # Downloaded tools (MPJ Express distribution etc.) - see README for download steps
 tools/
-data/
 
 # Generated packet captures can be large; regenerate them with the "generate" command
 *.pcap
@@ -19,5 +18,4 @@ data/
 
 # MPJ Express runtime logs
 mpj*.log
-*.log
 logs/
