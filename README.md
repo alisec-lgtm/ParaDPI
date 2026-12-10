@@ -40,3 +40,14 @@ java -jar target/paradpi.jar generate --out samples/demo.pcap --packets 100000
 # 2. inspect it with 4 threads
 java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --threads 4
 
+# 3. open the GUI (double-clicking paradpi.jar does the same)
+java -jar target/paradpi.jar gui
+```
+
+## 4. Command line reference
+
+| Command | Purpose |
+|---|---|
+| `inspect --pcap F --rules R [--mode seq\|threads\|ranks] [--threads N] [--ranks N] [--batch N] [--queue N] [--csv out.csv] [--show N]` | Inspect a capture. `seq` = single-threaded baseline, `threads` = thread pool (default), `ranks` = simulated distributed ranks, each with `--threads` threads. |
+| `generate --out F [--packets N] [--flows N] [--malicious PCT] [--seed N] [--no-noise]` | Write a synthetic capture (same seed → same file). |
+| `bench --pcap F --rules R [--threads 1,2,4,8] [--ranks 1,2,4] [--rank-threads N] [--runs N] [--csv results/benchmark.csv]` | Speedup / efficiency measurements plus correctness check. |
