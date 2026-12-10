@@ -157,3 +157,82 @@ public final class MpiMain {
         if (csv != null) {
             Reports.writeAlertsCsv(Path.of(csv), result.getAlerts());
             System.out.println("Alerts written to " + csv);
+        }
+    }
+
+    private static void runBenchmark(MpiTransport mpi, Path pcap, RuleSet rules, int threads, int batch,
+                                     int runs, String benchCsv, String device) throws Exception {
+        int size = mpi.size();
+        int workerRanks = Math.max(1, size - 1);
+        int inspectingThreads = workerRanks * threads;
+
+        String layout = size == 1
+                ? "no worker rank, rank 0 inspects with " + threads + " threads"
+                : workerRanks + " worker rank(s) x " + threads + " threads";
+        System.out.println("MPI benchmark: world size " + size + ", " + layout + ", "
+                + runs + " measured runs (+1 warm-up)");
+        List<Packet> packets = new ArrayList<>();
+        ReadStats stats = PcapReader.read(pcap, packets::add);
+        PacketSource source = PacketSource.ofList(packets, stats);
+        System.out.println("Loaded " + packets.size() + " packets into memory.");
+
+        // Sequential baseline (same JVM as rank 0): correctness reference and time.
+        SequentialEngine sequential = new SequentialEngine(new Inspector(MatcherFactory.build(rules.getRules())));
+        double[] seqTimes = new double[runs];
+        List<Alert> reference = null;
+        for (int i = 0; i <= runs; i++) {
+            System.gc();
+            EngineResult r = sequential.run(source);
+            reference = r.getAlerts();
+            if (i > 0) {
+                seqTimes[i - 1] = r.elapsedMillis();
+            }
+        }
+        Arrays.sort(seqTimes);
+        double seqMedian = Benchmark.median(seqTimes);
+
+        double[] times = new double[runs];
+        boolean identical = true;
+        int alerts = 0;
+        for (int i = 0; i <= runs; i++) {
+            System.gc();
+            EngineResult r = Coordinator.run(mpi, source, rules, threads, batch);
+            identical &= r.getAlerts().equals(reference);
+            alerts = r.getAlerts().size();
+            if (i > 0) {
+                times[i - 1] = r.elapsedMillis();
+                System.out.printf(Locale.ROOT, "  run %d: %.1f ms%n", i, r.elapsedMillis());
+            } else {
+                System.out.printf(Locale.ROOT, "  warm-up: %.1f ms (not counted)%n", r.elapsedMillis());
+            }
+        }
+        Arrays.sort(times);
+        double median = Benchmark.median(times);
+        double pps = packets.size() / (median / 1000.0);
+        double speedup = seqMedian / median;
+
+        System.out.printf(Locale.ROOT, "Result: ranks=%d  median %.1f ms (min %.1f, max %.1f)  %.0f packets/s%n",
+                size, median, times[0], times[runs - 1], pps);
+        System.out.printf(Locale.ROOT, "Sequential median %.1f ms  ->  speedup vs sequential %.2fx%n",
+                seqMedian, speedup);
+        System.out.println("Alerts: " + alerts + "  " + (identical ? "IDENTICAL to sequential baseline"
+                : "DIFFERENT from sequential baseline (bug!)"));
+
+        if (benchCsv != null) {
+            Path out = Path.of(benchCsv);
+            if (out.getParent() != null) {
+                Files.createDirectories(out.getParent());
+            }
+            boolean newFile = !Files.exists(out) || Files.size(out) == 0;
+            String row = String.format(Locale.ROOT, "%d,%d,%d,%d,%d,%.1f,%.1f,%.1f,%.0f,%.1f,%.2f,%d,%s,%d,%s%n",
+                    size, size - 1, threads, inspectingThreads, runs, median, times[0], times[runs - 1], pps,
+                    seqMedian, speedup, alerts, identical, packets.size(), device);
+            appendCsv(out, newFile ? BENCH_CSV_HEADER + System.lineSeparator() + row : row);
+            System.out.println("Row appended to " + out);
+        }
+    }
+
+    private static void appendCsv(Path out, String text) throws IOException {
+        Files.writeString(out, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+}
