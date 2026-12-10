@@ -229,3 +229,13 @@ identical to the sequential baseline.
 
 ## 9. Libraries
 
+| Library | Version | Purpose |
+|---|---|---|
+| `io.pkts:pkts-core` (+ `pkts-buffers`) | 3.0.18 | Pure-Java PCAP reading and Ethernet/IPv4/TCP/UDP field access (wrapped by `PcapReader`/`PacketParser`) |
+| `org.ahocorasick:ahocorasick` | 0.6.3 | Aho-Corasick automaton (wrapped by `MatcherFactory`/`Inspector`) |
+| MPJ Express `mpj.jar` | 0.44 | MPI for Java, only used by `MpiTransport`/`MpiMain`; kept in `lib/repo/` (project-local Maven repository) because it is not on Maven Central (MIT licence); not packed into our jar, `mpjrun` provides it |
+| `org.junit.jupiter:junit-jupiter` | 5.14.5 | Unit tests |
+| Swing, `java.util.concurrent` | JDK | GUI and threads |
+
+Versions were verified on Maven Central and by building on JDK 21 with `--release 17`.
+
