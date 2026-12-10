@@ -166,3 +166,13 @@ efficiency = speedup / inspecting threads. "ranks" rows are **simulated ranks**
 | sequential | 1 | 1368.9 | 72,306 | 1.22x | – | 1.00x | 3561 identical |
 | threads=1 | 1 | 1673.5 | 59,146 | 1.00x | 1.00 | 0.82x | 3561 identical |
 | threads=2 | 2 | 907.0 | 109,129 | 1.85x | 0.92 | 1.51x | 3561 identical |
+| threads=4 | 4 | 519.1 | 190,665 | 3.22x | 0.81 | 2.64x | 3561 identical |
+| threads=8 | 8 | 427.7 | 231,419 | 3.91x | 0.49 | 3.20x | 3561 identical |
+| ranks=2 × 2 threads | 2 | 1003.4 | 98,647 | 1.67x | 0.83 | 1.36x | 3561 identical |
+| ranks=3 × 2 threads | 4 | 718.1 | 137,838 | 2.33x | 0.58 | 1.91x | 3561 identical |
+| ranks=4 × 2 threads | 6 | 571.8 | 173,092 | 2.93x | 0.49 | 2.39x | 3561 identical |
+
+**1,000,000-frame capture** (989,865 IPv4 packets, 480 MB payload, 3 measured runs, `-Xmx2g`):
+
+| config | inspecting threads | median ms | packets/s | speedup vs 1 thread | efficiency | speedup vs sequential | alerts |
+|---|---:|---:|---:|---:|---:|---:|---|
