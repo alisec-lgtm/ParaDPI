@@ -61,3 +61,66 @@ Point at the counters: parsed / skipped / malformed.
 `match/MatcherFactory.java`, `match/RuleMatcher.java`, `match/Inspector.java`,
 `rules/default.rules`, `rules/invalid-examples.rules`, `gui/MainWindow.java`, `gui/AlertTableModel.java`, `gui/MpiPanel.java`, `gui/BarChart.java`
 
+**What it does.** `RuleLoader` reads `id|protocol|dstPort|pattern|caseSensitive|severity|description`
+lines, validates every field and rejects bad lines with a message (never crashes).
+`MatcherFactory` builds **two Aho-Corasick automata** (one case-sensitive, one
+case-insensitive on lowercased text) using the `org.ahocorasick` library. `Inspector`
+scans a payload once per automaton, then checks protocol and destination port, and
+raises at most one alert per rule per packet. The Swing GUI runs everything on a
+`SwingWorker` so the window never freezes.
+
+**Ideas to explain**
+* **Aho-Corasick** = trie of all patterns + failure links (like KMP for many patterns) +
+  output links. One pass over the text finds all patterns: O(text + matches) instead of
+  O(text × patterns). See `ARCHITECTURE.md` §3 for the he/she/his/hers example (our
+  test `findsOverlappingPatterns` uses exactly that example).
+* Overlapping matches are kept on purpose (no `ignoreOverlaps`), otherwise a rule could be missed.
+* **Thread safety:** the automaton is built once, then only read. Read-only shared data
+  needs no locks.
+* Validation rules: 7 fields, positive unique id, TCP/UDP/ANY, port 1–65535 or ANY,
+  pattern 1–256 single-byte chars, true/false, LOW/MEDIUM/HIGH.
+
+**Demo**
+```
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/invalid-examples.rules --show 0
+java -jar target/paradpi.jar gui
+```
+In the GUI: run an inspection, sort the alert table by Severity, save the CSV. The
+"MPI (MPJ Express)" tab (`gui/MpiPanel.java`, `gui/BarChart.java`) starts the MPJ launcher as a
+separate process (`ProcessBuilder`), shows its output line by line and reads
+`results/benchmark-mpi.csv` into a table and a bar chart.
+
+**Likely questions**
+* *Why two automata?* Case-insensitive patterns must match `UNION SELECT` and `union select`;
+  we lowercase the payload once for them, while case-sensitive ones see the original text.
+* *Why check port/protocol after the match?* The pattern scan is the expensive part and
+  covers all rules at once; header checks are cheap and only run for hits.
+* *Can a pattern split over two packets be found?* No – no TCP reassembly (documented limitation).
+* *Why does the GUI start MPI as a separate process?* MPJ Express must start its own JVM
+  for the ranks (`starter.jar`), so the GUI runs the same command as `scripts\run-mpi.bat`.
+* *Why is the GUI not frozen during a run?* Work runs in `SwingWorker.doInBackground()`;
+  only `done()` touches Swing components, on the event dispatch thread.
+
+---
+
+## Member 3 – Shared-memory parallelism: the thread pool (+ benchmark)
+
+**Files:** `engine/ThreadedEngine.java`, `engine/WorkerTask.java`, `engine/AlertCollector.java`,
+`engine/SequentialEngine.java`, `engine/EngineResult.java`, `engine/InspectionEngine.java`,
+`engine/Reports.java`, `bench/Benchmark.java`
+
+**What it does.** `SequentialEngine` is the simple single-threaded baseline. `ThreadedEngine`
+is a **producer-consumer** pipeline: the reader thread puts each packet into the bounded
+queue of the worker chosen by `symmetricHash % N`; N `WorkerTask`s take packets, inspect
+them, and keep alerts in private lists; a **poison pill** ends each worker; alerts are
+merged and sorted. `Benchmark` measures speedup and checks correctness.
+
+**Ideas to explain**
+* Bounded `ArrayBlockingQueue` → **back-pressure**: a full queue blocks the reader, so memory stays bounded.
+* One queue per worker + flow hash → **flow affinity** and no shared mutable state.
+* Shared things are either read-only (automaton), thread-safe (`AlertCollector` is
+  `synchronized`, called once per worker) or atomic (`AtomicLong` counters).
+* **Poison pill** shutdown; `InterruptedException` is passed on, never swallowed.
+* If inspection throws, the worker remembers the error but keeps draining its queue
+  (otherwise the reader would block forever = deadlock), and `finish()` reports it.
+* Sorting by (packet index, rule id) makes output identical for any thread count.
