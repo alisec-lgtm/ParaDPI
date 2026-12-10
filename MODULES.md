@@ -124,3 +124,66 @@ merged and sorted. `Benchmark` measures speedup and checks correctness.
 * If inspection throws, the worker remembers the error but keeps draining its queue
   (otherwise the reader would block forever = deadlock), and `finish()` reports it.
 * Sorting by (packet index, rule id) makes output identical for any thread count.
+* Benchmark method: data in memory, 1 warm-up run discarded, median of the rest,
+  speedup = T(1 thread) / T(n), efficiency = speedup / n, every run compared with the baseline.
+
+**Demo**
+```
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --threads 1 --show 0
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --threads 8 --show 0
+java -jar target/paradpi.jar bench --pcap samples/demo.pcap --rules rules/default.rules --runs 3
+```
+Point at "Packets per worker" (load balance) and the IDENTICAL column.
+
+**Likely questions**
+* *Why does speedup flatten?* See README "Results": 4 physical cores (8 are
+  hyper-threads), one reader/dispatcher thread, queue hand-off cost, memory bandwidth (Amdahl's law).
+* *Why is threads=1 slower than sequential?* Same work plus queue hand-off between two threads.
+* *Why not one shared queue?* One queue per worker keeps a flow on one worker and removes contention between workers.
+* *How do you know the parallel result is right?* Unit tests and every benchmark run
+  compare the full sorted alert list with the sequential baseline.
+
+---
+
+## Member 4 – Distributed parallelism: ranks, MPI, sockets
+
+**Files:** `dist/Transport.java`, `dist/LocalTransport.java`, `dist/SocketTransport.java`,
+`dist/MpiTransport.java`, `dist/Wire.java`, `dist/Coordinator.java`, `dist/RankWorker.java`,
+`dist/LocalClusterEngine.java`, `dist/MpiMain.java`, `scripts/run-mpi.*`, `scripts/bench-mpi.*`, `scripts/demo-socket.*`
+
+**What it does.** Rank 0 (`Coordinator`) reads the capture, routes each packet by
+`flowHash % (size-1) + 1`, packs 1000 packets per message (`Wire` serialization), sends
+them, then END, then gathers RESULT messages and merges the alerts. Each worker rank
+(`RankWorker`) runs its own `ThreadedEngine` → **two levels of parallelism**. The
+algorithm only talks to the `Transport` interface, so it runs on MPI (MPJ Express),
+TCP sockets, or simulated ranks in one JVM without changes.
+
+**Ideas to explain**
+* SPMD: every MPI process runs the same program; the rank decides the role.
+* **Batching**: one message per 1000 packets amortises per-message latency.
+* **Two-level routing**: inside a rank the thread is chosen with a *re-mixed* hash; the
+  plain hash would give every packet in a rank the same remainder and leave threads idle.
+* Message format (big-endian `DataOutputStream`), see `Wire` Javadoc.
+* MPI receive needs a size → we send the length first, then the bytes, with the same
+  tag; MPI keeps the order between two ranks.
+* **No deadlock:** rank 0 only sends, then only receives; a failing worker keeps draining
+  until END and replies with ERROR; rank 0 sends ERROR to waiting ranks if its own inputs
+  are bad.
+* Rules travel inside the CONFIG message, so worker machines need no rules file.
+
+**Demo**
+```
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --mode ranks --ranks 4 --threads 2 --show 0
+scripts\demo-socket.bat 2        (3 real processes over TCP)
+scripts\run-mpi.bat 4            (MPJ Express, once installed - see README)
+scripts\bench-mpi.bat            (MPI benchmark: 1, 2, 4 ranks, median of 5 runs)
+```
+
+**Likely questions**
+* *Why is rank 0 not inspecting?* It is busy reading and routing; with few ranks you could
+  let it inspect too, which is a possible improvement.
+* *What if MPI is not installed?* Same algorithm over `SocketTransport` (real processes,
+  can span VMs) or `LocalTransport` (threads). The README says honestly which were tested.
+* *Why only star communication?* Workers never need each other: flows are independent.
+* *Where is the bottleneck?* Rank 0 reads and serializes everything (a single producer),
+  so adding ranks helps until rank 0 is saturated.
