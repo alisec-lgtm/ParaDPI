@@ -1,0 +1,13 @@
+Machine: 8 logical CPUs (availableProcessors), Java 21.0.12.1. Packets: 989,865 (479,950,982 payload bytes). Reading+parsing the file once took 3266 ms.
+Median of 3 runs after 1 warm-up run. Times exclude file reading.
+speedup = T(threads=1) / T, effic. = speedup / threads, vs seq = T(sequential) / T
+
+config              threads  median ms     min ms     max ms     packets/s  speedup effic.  vs seq   alerts correct
+sequential                1    13472.4    13429.7    13718.9        73,474    1.23x   1.23   1.00x    36266 IDENTICAL
+threads=1                 1    16612.0    16467.6    17108.2        59,588    1.00x   1.00   0.81x    36266 IDENTICAL
+threads=2                 2     9674.5     9657.4     9700.1       102,317    1.72x   0.86   1.39x    36266 IDENTICAL
+threads=4                 4     6344.5     6152.4     6588.1       156,019    2.62x   0.65   2.12x    36266 IDENTICAL
+threads=8                 8     4604.6     4493.6     4738.1       214,972    3.61x   0.45   2.93x    36266 IDENTICAL
+ranks=1 x 2t              2     9717.9     9645.1     9913.0       101,860    1.71x   0.85   1.39x    36266 IDENTICAL
+ranks=2 x 2t              2    11507.9    11101.4    12001.2        86,016    1.44x   0.72   1.17x    36266 IDENTICAL
+ranks=4 x 2t              6     6291.5     6291.3     6427.2       157,335    2.64x   0.44   2.14x    36266 IDENTICAL

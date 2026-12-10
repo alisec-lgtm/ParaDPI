@@ -1,0 +1,3 @@
+ranks,worker_ranks,threads_per_rank,inspecting_threads,runs,median_ms,min_ms,max_ms,packets_per_s,sequential_median_ms,speedup_vs_sequential,alerts,identical_to_baseline,packets,device
+1,0,2,2,5,2069.2,2002.0,2122.3,47836,1788.0,0.86,3561,true,98981,multicore
+2,1,2,2,5,919.9,874.5,996.6,107597,1411.2,1.53,3561,true,98981,multicore
