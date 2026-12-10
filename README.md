@@ -145,3 +145,13 @@ Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules
 > 2650.8 ms (first, cold JVM) and 1216.6 ms. These are single runs (no warm-up, no
 > median), so they are not part of the benchmark tables below; the median-based MPI
 > benchmark is `scripts\bench-mpi.bat` (step 4). Running across several
+> VMs (niodev) has **not** been tested; the steps above come from the MPJ Express README.
+> The socket variant (`scripts\demo-socket.bat 2`) gave the same 3561 alerts in 1896.4 ms
+> and 1403.8 ms.
+
+## 7. Results
+
+Raw data: `results/benchmark-100k.csv|.txt` and `results/benchmark-1m.csv|.txt`
+(reproduce with the `bench` command). Machine: Intel Core i5-8265U
+(4 physical cores, 8 logical CPUs with Hyper-Threading), 7.8 GB RAM, Windows 10, JDK 21.
+Method: packets read into memory once (file reading excluded), 1 warm-up run discarded,
