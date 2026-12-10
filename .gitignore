@@ -7,3 +7,6 @@ tools/
 # Generated packet captures can be large; regenerate them with the "generate" command
 *.pcap
 !src/test/resources/**/*.pcap
+
+# IDE files
+.idea/
