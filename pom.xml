@@ -16,3 +16,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
+    <repositories>
+        <!-- Holds only the MPJ Express jar (see the dependency below). -->
+        <repository>
