@@ -155,3 +155,14 @@ Raw data: `results/benchmark-100k.csv|.txt` and `results/benchmark-1m.csv|.txt`
 (reproduce with the `bench` command). Machine: Intel Core i5-8265U
 (4 physical cores, 8 logical CPUs with Hyper-Threading), 7.8 GB RAM, Windows 10, JDK 21.
 Method: packets read into memory once (file reading excluded), 1 warm-up run discarded,
+median of the measured runs, speedup relative to the 1-thread `ThreadedEngine`,
+efficiency = speedup / inspecting threads. "ranks" rows are **simulated ranks**
+(`LocalTransport`, one JVM, rank 0 only distributes), not MPI.
+
+**100,000-frame capture** (98,981 IPv4 packets, 47.9 MB payload, 26 rules, 5 measured runs):
+
+| config | inspecting threads | median ms | packets/s | speedup vs 1 thread | efficiency | speedup vs sequential | alerts |
+|---|---:|---:|---:|---:|---:|---:|---|
+| sequential | 1 | 1368.9 | 72,306 | 1.22x | – | 1.00x | 3561 identical |
+| threads=1 | 1 | 1673.5 | 59,146 | 1.00x | 1.00 | 0.82x | 3561 identical |
+| threads=2 | 2 | 907.0 | 109,129 | 1.85x | 0.92 | 1.51x | 3561 identical |
