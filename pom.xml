@@ -46,3 +46,6 @@
         <dependency>
             <groupId>mpjexpress</groupId>
             <artifactId>mpj</artifactId>
+            <version>0.44</version>
+            <scope>provided</scope>
+        </dependency>
