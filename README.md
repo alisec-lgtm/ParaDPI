@@ -61,3 +61,14 @@ MPI runs use the separate entry point `com.paradpi.dist.MpiMain` (section 6.3).
 Input validation: files must exist, be readable and non-empty; the PCAP magic number is
 checked (both byte orders, micro- and nanosecond variants; PCAPNG gets a clear message);
 only Ethernet captures are accepted; threads 1–64; batch > 0; unknown or misspelled options
+are rejected. Errors are shown as one line, never as a stack trace. Exit code 0 = ok,
+1 = runtime error, 2 = bad command line.
+
+## 5. Rule file format
+
+`rules/default.rules` (26 rules), one rule per line, `#` starts a comment:
+```
+id|protocol|dstPort|pattern|caseSensitive|severity|description
+1001|TCP|80|/etc/passwd|true|HIGH|Path traversal attempt
+1002|TCP|80|union select|false|HIGH|SQL injection
+1003|ANY|ANY|cmd.exe|false|MEDIUM|Windows shell string
