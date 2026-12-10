@@ -31,3 +31,6 @@
             <artifactId>pkts-core</artifactId>
             <version>3.0.18</version>
         </dependency>
+
+        <!-- Aho-Corasick multi-pattern string matching (Robert Bor). -->
+        <dependency>
