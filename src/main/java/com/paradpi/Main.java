@@ -192,3 +192,99 @@ public final class Main {
         }
     }
 
+    /** Rank 0 of a socket-based distributed run. */
+    private static int master(String[] argv) throws IOException, InterruptedException {
+        Args a = new Args(argv, Set.of());
+        Path pcap = a.path("pcap");
+        Path rulesFile = a.path("rules");
+        int workers = a.integer("workers", 1, 1, 63);
+        int port = a.integer("port", 5000, 1, 65535);
+        int threads = a.integer("threads", defaultThreads(), 1, ThreadedEngine.MAX_THREADS);
+        int batch = a.integer("batch", Coordinator.DEFAULT_BATCH, 1, 1_000_000);
+        int timeout = a.integer("timeout", 120, 1, 3600);
+        String csv = a.string("csv", null);
+        int show = a.integer("show", 20, 0, Integer.MAX_VALUE);
+        a.rejectUnknown();
+
+        // Validate everything BEFORE workers connect, so they never wait for a broken master.
+        PcapReader.checkFile(pcap);
+        RuleSet rules = loadRules(rulesFile);
+
+        try (SocketTransport t = SocketTransport.listen(port, workers, timeout * 1000)) {
+            System.out.println("All " + workers + " worker(s) connected. Inspecting " + pcap + " ...");
+            EngineResult result = Coordinator.run(t, PacketSource.ofFile(pcap), rules, threads, batch);
+            report(rules, result, csv, show);
+        }
+        return 0;
+    }
+
+    /** A worker rank of a socket-based distributed run. */
+    private static int worker(String[] argv) throws IOException, InterruptedException {
+        Args a = new Args(argv, Set.of());
+        String host = a.required("host");
+        int port = a.integer("port", 5000, 1, 65535);
+        int timeout = a.integer("timeout", 30, 1, 3600);
+        a.rejectUnknown();
+
+        try (SocketTransport t = connectWithRetry(host, port, timeout)) {
+            System.out.println("Connected to " + host + ":" + port + " as rank " + t.rank() + " of " + t.size());
+            RankWorker.run(t);
+            System.out.println("Rank " + t.rank() + " finished.");
+        }
+        return 0;
+    }
+
+    /**
+     * Keeps trying to connect until the master is listening or the timeout passes, so
+     * workers may be started before or after the master.
+     */
+    private static SocketTransport connectWithRetry(String host, int port, int timeoutSeconds)
+            throws IOException, InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        boolean announced = false;
+        while (true) {
+            try {
+                return SocketTransport.connect(host, port, 5_000);
+            } catch (IOException e) {
+                if (System.currentTimeMillis() >= deadline) {
+                    throw new IOException(e.getMessage() + " - gave up after " + timeoutSeconds + " s");
+                }
+                if (!announced) {
+                    System.out.println("Master not reachable yet at " + host + ":" + port + ", retrying ...");
+                    announced = true;
+                }
+                Thread.sleep(500);
+            }
+        }
+    }
+
+    /** Loads rules, prints rejected lines, and refuses to continue with zero rules. */
+    static RuleSet loadRules(Path rulesFile) throws IOException {
+        RuleSet rules = RuleLoader.loadFile(rulesFile);
+        for (String err : rules.getErrors()) {
+            System.err.println("Rule rejected: " + err);
+        }
+        System.out.println("Rules: " + rules.loadedCount() + " loaded, " + rules.rejectedCount() + " rejected");
+        if (rules.loadedCount() == 0) {
+            throw new IOException("No valid rules in " + rulesFile);
+        }
+        return rules;
+    }
+
+    private static int generate(String[] argv) throws IOException {
+        Args a = new Args(argv, Set.of("no-noise"));
+        SyntheticPcapGenerator.Config cfg = new SyntheticPcapGenerator.Config();
+        Path out = a.path("out");
+        cfg.packets = a.longValue("packets", cfg.packets, 1, 50_000_000);
+        cfg.flows = a.integer("flows", cfg.flows, 1, 10_000_000);
+        cfg.maliciousPercent = a.decimal("malicious", cfg.maliciousPercent, 0, 100);
+        cfg.seed = a.longValue("seed", cfg.seed, Long.MIN_VALUE, Long.MAX_VALUE);
+        cfg.noise = !a.flag("no-noise");
+        a.rejectUnknown();
+
+        System.out.println("Generating " + out + " ...");
+        SyntheticPcapGenerator.Summary s = SyntheticPcapGenerator.generate(out, cfg);
+        System.out.println("Done: " + s);
+        return 0;
+    }
+}
