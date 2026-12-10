@@ -218,3 +218,14 @@ identical to the sequential baseline.
 * Literal patterns only: no regular expressions, no decoding (URL-encoding, gzip, chunked
   HTTP, base64), no protocol parsers, **no inspection of encrypted traffic** (HTTPS/SSH
   payloads are opaque).
+* Rules check the destination port only; the source port is not considered.
+* Payload bytes are scanned as ISO-8859-1 text; case-insensitive matching only folds ASCII A–Z.
+* The distributed coordinator (rank 0) reads and serializes all packets alone, so it
+  becomes the bottleneck as ranks are added; it does not inspect packets itself.
+* The socket transport is a star (workers talk only to rank 0) and is unencrypted and
+  unauthenticated – use it only on a trusted lab network.
+* The benchmark keeps the whole capture in memory; a 1 M packet capture needs a heap of
+  about 2 GB (`java -Xmx2g -jar ...`).
+
+## 9. Libraries
+
