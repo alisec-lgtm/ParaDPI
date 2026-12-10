@@ -10,3 +10,6 @@ tools/
 
 # IDE files
 .idea/
+*.iml
+.vscode/
+.classpath
