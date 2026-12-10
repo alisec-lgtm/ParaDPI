@@ -2,10 +2,36 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>dpi</groupId>
-  <artifactId>parallel-dpi</artifactId>
-  <version>0.1.0</version>
-  <packaging>jar</packaging>
-  <name>Parallel Deep Packet Inspection</name>
-</project>
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.paradpi</groupId>
+    <artifactId>paradpi</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+    <name>ParaDPI - Parallel Deep Packet Inspection</name>
+
+    <properties>
+        <!-- We target Java 17 (works on any JDK 17 or newer). -->
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <repositories>
+        <!-- Holds only the MPJ Express jar (see the dependency below). -->
+        <repository>
+            <id>project-local</id>
+            <url>file://${project.basedir}/lib/repo</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!-- Pure-Java PCAP reader and Ethernet/IPv4/TCP/UDP header parser. -->
+        <dependency>
+            <groupId>io.pkts</groupId>
+            <artifactId>pkts-core</artifactId>
+            <version>3.0.18</version>
+        </dependency>
+
+        <!-- Aho-Corasick multi-pattern string matching (Robert Bor). -->
+        <dependency>
+            <groupId>org.ahocorasick</groupId>
