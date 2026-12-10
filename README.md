@@ -1,0 +1,84 @@
+# ParaDPI – Parallel and Distributed Deep Packet Inspection (Java 17)
+
+ParaDPI reads an offline packet capture (`.pcap`), searches every packet's payload for
+known attack strings with the **Aho-Corasick** algorithm, and reports alerts. The work
+runs in parallel on two levels:
+
+1. **Shared memory:** a pool of worker threads inside one process (producer-consumer).
+2. **Distributed:** several processes ("ranks"), each with its own thread pool, over
+   **MPI (MPJ Express)**, plain **TCP sockets**, or **simulated ranks** in one JVM.
+
+Every parallel mode is checked against a simple single-threaded baseline: they must
+produce exactly the same alerts.
+
+* Design and the Aho-Corasick explanation: [ARCHITECTURE.md](ARCHITECTURE.md)
+* What each team member presents: [MODULES.md](MODULES.md)
+
+---
+
+## 1. Requirements
+
+* **JDK 17 or newer** (tested with Temurin JDK 21 on Windows 10). `java -version` must work.
+* **No Maven installation needed:** the Maven Wrapper (`mvnw` / `mvnw.cmd`) downloads
+  Maven 3.9 automatically on the first build (needs internet once).
+* For real MPI runs only: **MPJ Express 0.44** (see section 6.3).
+
+## 2. Build and test (one command each)
+
+```
+Windows:   mvnw.cmd package          Linux/macOS:   ./mvnw package
+```
+This compiles, runs all unit tests, and creates **`target/paradpi.jar`** (one runnable jar
+with all libraries inside). Tests only: `mvnw.cmd test`.
+
+## 3. Quick start
+
+```
+# 1. create a test capture (100,000 packets, about 5% contain attacks)
+java -jar target/paradpi.jar generate --out samples/demo.pcap --packets 100000
+
+# 2. inspect it with 4 threads
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --threads 4
+
+# 3. open the GUI (double-clicking paradpi.jar does the same)
+java -jar target/paradpi.jar gui
+```
+
+## 4. Command line reference
+
+| Command | Purpose |
+|---|---|
+| `inspect --pcap F --rules R [--mode seq\|threads\|ranks] [--threads N] [--ranks N] [--batch N] [--queue N] [--csv out.csv] [--show N]` | Inspect a capture. `seq` = single-threaded baseline, `threads` = thread pool (default), `ranks` = simulated distributed ranks, each with `--threads` threads. |
+| `generate --out F [--packets N] [--flows N] [--malicious PCT] [--seed N] [--no-noise]` | Write a synthetic capture (same seed → same file). |
+| `bench --pcap F --rules R [--threads 1,2,4,8] [--ranks 1,2,4] [--rank-threads N] [--runs N] [--csv results/benchmark.csv]` | Speedup / efficiency measurements plus correctness check. |
+| `master --pcap F --rules R --workers N [--port 5000] [--threads N]` | Rank 0 of a socket-based distributed run. |
+| `worker --host H [--port 5000]` | A worker rank that connects to the master (retries for 30 s). |
+| `gui` | Swing user interface: tabs Alerts, Benchmark (table + bar chart) and MPI (MPJ Express), which starts real MPI runs and the 1/2/4-rank MPI benchmark and shows their live output, table and chart. |
+| `help` | Usage text. |
+
+MPI runs use the separate entry point `com.paradpi.dist.MpiMain` (section 6.3).
+
+Input validation: files must exist, be readable and non-empty; the PCAP magic number is
+checked (both byte orders, micro- and nanosecond variants; PCAPNG gets a clear message);
+only Ethernet captures are accepted; threads 1–64; batch > 0; unknown or misspelled options
+are rejected. Errors are shown as one line, never as a stack trace. Exit code 0 = ok,
+1 = runtime error, 2 = bad command line.
+
+## 5. Rule file format
+
+`rules/default.rules` (26 rules), one rule per line, `#` starts a comment:
+```
+id|protocol|dstPort|pattern|caseSensitive|severity|description
+1001|TCP|80|/etc/passwd|true|HIGH|Path traversal attempt
+1002|TCP|80|union select|false|HIGH|SQL injection
+1003|ANY|ANY|cmd.exe|false|MEDIUM|Windows shell string
+```
+Rejected (with a message, the rest still loads): wrong number of fields, non-numeric /
+non-positive / duplicate id, protocol not TCP/UDP/ANY, port not 1–65535/ANY, empty or
+>256-character pattern, non-Latin-1 characters, caseSensitive not true/false, severity not
+LOW/MEDIUM/HIGH. `rules/invalid-examples.rules` demonstrates every case.
+
+The port is compared with the packet's **destination** port. A packet raises at most one
+alert per rule.
+
+## 6. Distributed runs
