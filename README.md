@@ -82,3 +82,14 @@ The port is compared with the packet's **destination** port. A packet raises at 
 alert per rule.
 
 ## 6. Distributed runs
+
+All three variants run the *same* `Coordinator` / `RankWorker` code; only the
+`Transport` differs. Rank 0 reads the capture and needs the files; the rules are sent
+to the workers inside the first message.
+
+### 6.1 Simulated ranks (one JVM, always available)
+```
+java -jar target/paradpi.jar inspect --pcap samples/demo.pcap --rules rules/default.rules --mode ranks --ranks 4 --threads 2
+```
+
+### 6.2 TCP sockets (separate processes, one PC or several VMs, no MPI needed)
