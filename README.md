@@ -103,3 +103,14 @@ VM B, VM C:     java -jar paradpi.jar worker --host <IP of VM A> --port 5000
 Open TCP port 5000 on VM A's firewall. Only VM A needs the capture and the rules file.
 
 ### 6.3 MPI with MPJ Express
+1. Download `mpj-v0_44.zip` from <https://sourceforge.net/projects/mpjexpress/files/releases/>
+   and unzip it into `tools/` (so `tools/mpj-v0_44/lib/starter.jar` exists), or anywhere and
+   set `MPJ_HOME` to that folder.
+2. Build the jar (`mvnw.cmd package`).
+3. One machine, 4 ranks (multicore device):
+   ```
+   scripts\run-mpi.bat 4 samples\demo.pcap rules\default.rules 2
+   scripts/run-mpi.sh  4 samples/demo.pcap rules/default.rules 2
+   ```
+   which runs `java -jar %MPJ_HOME%\lib\starter.jar -np 4 -dev multicore -cp target\paradpi.jar com.paradpi.dist.MpiMain --pcap ... --rules ... --threads 2`.
+4. MPI benchmark with **1, 2 and 4 ranks** (1 warm-up run discarded + 5 measured runs each,
