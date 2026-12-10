@@ -67,3 +67,72 @@ Our own code decides what text to feed it and what to do with the matches:
 * After a pattern is found we check the rule's **protocol** and **destination port**
   before raising an alert. One packet raises **at most one alert per rule**.
 
+**Why the automaton is thread-safe:** it is built completely before any worker starts and
+is never modified afterwards (read-only). Each `parseText` call keeps its walking state in
+local variables, so many threads can scan with the same automaton at the same time
+without locks.
+
+## 4. Level 1 parallelism – threads (`ThreadedEngine`)
+
+* **Producer-consumer.** One *reader/dispatcher* thread reads packets and puts each one
+  into the bounded `BlockingQueue` of one worker. *N* worker threads take packets out and
+  inspect them.
+* **Bounded queues** (default 1024 packets each) give back-pressure: if workers are slow,
+  the reader blocks instead of filling the memory.
+* **Flow affinity.** The worker is chosen by `symmetricFlowHash % N`, so all packets of
+  one connection go to the same worker (needed later for stream reassembly / stateful
+  rules, and good for CPU cache).
+* **Symmetric hash.** The two endpoints `(ip, port)` are put in a fixed order before
+  hashing, so `A→B` and `B→A` (request and reply) give the same hash.
+* **No shared mutable state.** Each worker has its own queue, its own alert list and its
+  own counters. Only the read-only automaton is shared. Global counters use `AtomicLong`.
+* **Shutdown with a poison pill.** After the last packet the reader puts a special
+  `POISON` packet into every queue; a worker that takes it finishes. Then the engine
+  joins the threads and merges the per-worker alert lists, sorted by
+  `(packet index, rule id)` so the output is identical for any number of threads.
+* `InterruptedException` is never swallowed: the interrupt flag is restored and the run
+  is stopped.
+
+## 5. Level 2 parallelism – distributed ranks (`dist` package)
+
+```
+ rank 0 (Coordinator)                         rank 1..N-1 (RankWorker)
+ ---------------------                        ------------------------
+ send CONFIG (rules text, threads)   ----->   build automaton, start ThreadedEngine
+ read PCAP, batch 1000 packets per
+ destination rank (flowHash % (N-1))
+ send BATCH ...                      ----->   decode batch, submit to ThreadedEngine
+ send END                            ----->   finish engine
+ receive RESULT                      <-----   send alerts + statistics
+ merge + sort all alerts
+```
+
+* The **`Transport` interface** has only `rank()`, `size()`, `send(dest, bytes)`,
+  `receive(source)` and `close()`. Coordinator and worker code do not know whether the
+  bytes travel by MPI, TCP sockets or an in-memory queue.
+  * `MpiTransport` – MPJ Express (`MPI.COMM_WORLD.Send/Recv`). All MPI calls live here.
+  * `SocketTransport` – plain TCP; rank 0 listens, workers connect (star topology).
+  * `LocalTransport` – ranks are threads in one JVM, messages go through bounded queues.
+    Used for tests and as a fallback when MPI is not available.
+* **Two-level routing.** Rank = `flowHash % (N-1) + 1`; inside a rank the thread is chosen
+  with a *re-mixed* hash. Re-mixing matters: every packet arriving at rank 1 has the same
+  remainder `flowHash % (N-1)`, so using the plain hash again would leave some threads idle.
+* **Serialization (`Wire`)** uses `DataOutputStream`: a 1-byte message type, then for each
+  packet: index, timestamp, 5-tuple and payload length + bytes. Alerts are sent as
+  `(packet index, timestamp, 5-tuple, rule id)`; rank 0 looks the rule up again by id.
+* The rules are sent from rank 0 inside the CONFIG message, so worker machines do not
+  need a copy of the rules file.
+
+## 6. Correctness strategy
+
+`SequentialEngine` is the simplest possible loop (one thread, no queues). Every other
+mode (threads, local ranks, socket ranks, MPI ranks) must give the **exact same sorted
+alert list**. The unit tests and the benchmark both check this.
+
+## 7. Known limitations (by design)
+
+* **No TCP stream reassembly.** Each packet is inspected alone, so a pattern split across
+  two TCP segments is missed.
+* IPv4 only (IPv6, VLAN, ARP, ... are counted as *skipped*); IP fragments are skipped.
+* Ethernet link type only, classic `.pcap` (not `.pcapng`), offline files only.
+* Literal string patterns only (no regex), no decoding (gzip, chunked, URL-encoding, TLS).
