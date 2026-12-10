@@ -157,3 +157,82 @@ public final class SyntheticPcapGenerator {
         int dstIp = toServer ? f.getDstIp() : f.getSrcIp();
         int srcPort = toServer ? f.getSrcPort() : f.getDstPort();
         int dstPort = toServer ? f.getDstPort() : f.getSrcPort();
+        if (f.getProtocol() == FlowKey.PROTO_UDP) {
+            return FrameBuilder.udp(srcIp, dstIp, srcPort, dstPort, payload);
+        }
+        return FrameBuilder.tcp(srcIp, dstIp, srcPort, dstPort, seq * 1000, payload);
+    }
+
+    /** Creates a payload that looks roughly like the service's traffic. */
+    private static byte[] payload(Random rnd, int servicePort, boolean toServer, boolean malicious) {
+        String attack = null;
+        if (malicious) {
+            // Mostly service-specific attacks, sometimes a "works on any port" string.
+            if (rnd.nextInt(4) == 0) {
+                attack = ANY_PORT_ATTACKS[rnd.nextInt(ANY_PORT_ATTACKS.length)];
+            } else if (servicePort == 80) {
+                attack = HTTP_ATTACKS[rnd.nextInt(HTTP_ATTACKS.length)];
+            } else if (servicePort == 53) {
+                attack = DNS_ATTACKS[rnd.nextInt(DNS_ATTACKS.length)];
+            } else {
+                attack = ANY_PORT_ATTACKS[rnd.nextInt(ANY_PORT_ATTACKS.length)];
+            }
+        }
+
+        byte[] body;
+        switch (servicePort) {
+            case 80:
+                body = httpText(rnd, toServer, 200 + rnd.nextInt(700));
+                break;
+            case 53:
+                body = ("query " + randomWord(rnd) + "." + randomWord(rnd) + ".example")
+                        .getBytes(StandardCharsets.ISO_8859_1);
+                break;
+            default:
+                // HTTPS / SSH / FTP data: random binary bytes (encrypted-looking)
+                body = new byte[100 + rnd.nextInt(1000)];
+                rnd.nextBytes(body);
+                break;
+        }
+        if (attack == null) {
+            return body;
+        }
+        // Insert the attack string at a random position in the body.
+        byte[] a = attack.getBytes(StandardCharsets.ISO_8859_1);
+        int pos = rnd.nextInt(body.length + 1);
+        byte[] out = new byte[body.length + a.length];
+        System.arraycopy(body, 0, out, 0, pos);
+        System.arraycopy(a, 0, out, pos, a.length);
+        System.arraycopy(body, pos, out, pos + a.length, body.length - pos);
+        return out;
+    }
+
+    private static byte[] httpText(Random rnd, boolean request, int length) {
+        StringBuilder sb = new StringBuilder(length + 64);
+        if (request) {
+            sb.append("GET /").append(randomWord(rnd)).append('/').append(randomWord(rnd))
+              .append(".html HTTP/1.1\r\nHost: www.").append(randomWord(rnd)).append(".example\r\n");
+        } else {
+            sb.append("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n");
+        }
+        while (sb.length() < length) {
+            sb.append(randomWord(rnd)).append(' ');
+        }
+        return sb.toString().getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    private static String randomWord(Random rnd) {
+        return WORDS[rnd.nextInt(WORDS.length)];
+    }
+
+    private static byte[] noiseFrame(Random rnd) {
+        int kind = rnd.nextInt(3);
+        if (kind == 0) {
+            return FrameBuilder.arp();
+        }
+        if (kind == 1) {
+            return FrameBuilder.ipv6Udp("ipv6 data".getBytes(StandardCharsets.ISO_8859_1));
+        }
+        return FrameBuilder.ipv4BadHeaderLength(FlowKey.ipFromString("10.0.0.1"), FlowKey.ipFromString("10.0.0.2"));
+    }
+}
