@@ -7,3 +7,6 @@
     <groupId>com.paradpi</groupId>
     <artifactId>paradpi</artifactId>
     <version>1.0.0</version>
+    <packaging>jar</packaging>
+    <name>ParaDPI - Parallel Deep Packet Inspection</name>
+
