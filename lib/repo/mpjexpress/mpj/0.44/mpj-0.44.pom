@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <!-- MPJ Express 0.44 API jar (MIT licence), copied from the official distribution
+       because it is not published on Maven Central. -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>mpjexpress</groupId>
+  <artifactId>mpj</artifactId>
+  <version>0.44</version>
+  <packaging>jar</packaging>
+</project>
