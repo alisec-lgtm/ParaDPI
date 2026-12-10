@@ -176,3 +176,14 @@ efficiency = speedup / inspecting threads. "ranks" rows are **simulated ranks**
 
 | config | inspecting threads | median ms | packets/s | speedup vs 1 thread | efficiency | speedup vs sequential | alerts |
 |---|---:|---:|---:|---:|---:|---:|---|
+| sequential | 1 | 13472.4 | 73,474 | 1.23x | – | 1.00x | 36266 identical |
+| threads=1 | 1 | 16612.0 | 59,588 | 1.00x | 1.00 | 0.81x | 36266 identical |
+| threads=2 | 2 | 9674.5 | 102,317 | 1.72x | 0.86 | 1.39x | 36266 identical |
+| threads=4 | 4 | 6344.5 | 156,019 | 2.62x | 0.65 | 2.12x | 36266 identical |
+| threads=8 | 8 | 4604.6 | 214,972 | 3.61x | 0.45 | 2.93x | 36266 identical |
+| ranks=2 × 2 threads | 2 | 11507.9 | 86,016 | 1.44x | 0.72 | 1.17x | 36266 identical |
+| ranks=4 × 2 threads | 6 | 6291.5 | 157,335 | 2.64x | 0.44 | 2.14x | 36266 identical |
+
+**Correctness:** in every run of every configuration the full sorted alert list was
+identical to the sequential baseline.
+
