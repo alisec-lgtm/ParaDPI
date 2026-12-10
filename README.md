@@ -197,3 +197,14 @@ identical to the sequential baseline.
   work plus handing every packet through a blocking queue to another thread. That is why
   we also report "speedup vs sequential" (the real gain): about **3x with 8 threads**.
 * The 1 M capture scales a little worse than the 100k one: ~480 MB of payload in a 2 GB
+  heap on a machine with ~1.3 GB of free RAM during the test means more garbage
+  collection and memory-bandwidth pressure.
+* **Simulated ranks** are slower than threads with the same number of inspecting threads:
+  rank 0 must serialize every packet into a batch and each rank deserializes it again
+  (extra copies), and rank 0 does not inspect. With 2 ranks there is only one worker rank,
+  so it is barely better than 2 plain threads. These rows show the cost of the distributed
+  design inside one machine; real gains from ranks need several machines.
+* Timings on a laptop vary between runs (an earlier 100k run gave 4.42x for 8 threads);
+  min/max columns in the result files show the spread.
+
+## 8. Limitations (honest list)
