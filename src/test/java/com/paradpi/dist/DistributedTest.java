@@ -55,4 +55,13 @@ class DistributedTest {
         world.get(0).send(1, new byte[0]);
         assertArrayEquals(new byte[0], world.get(1).receive(0));
     }
+
+    @Test
+    void fifoDelivery() throws Exception {
+        List<Transport> world = LocalTransport.createWorld(2);
+        world.get(0).send(1, new byte[]{1});
+        world.get(0).send(1, new byte[]{2});
+        assertArrayEquals(new byte[]{1}, world.get(1).receive(0));
+        assertArrayEquals(new byte[]{2}, world.get(1).receive(0));
+    }
 }
