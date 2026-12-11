@@ -144,4 +144,9 @@ class DistributedTest {
         assertEquals(32, config.queueCapacity);
         assertEquals("rules", config.rulesText);
     }
+
+    @Test
+    void truncatedConfig() {
+        assertThrows(java.io.IOException.class, () -> Wire.decodeConfig(new byte[]{Wire.CONFIG}));
+    }
 }
