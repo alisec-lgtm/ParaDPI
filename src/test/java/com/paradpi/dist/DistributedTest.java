@@ -136,4 +136,12 @@ class DistributedTest {
     void wrongMessageType() throws Exception {
         assertThrows(java.io.IOException.class, () -> Wire.decodeError(Wire.encodeEnd()));
     }
+
+    @Test
+    void configRoundTrip() throws Exception {
+        Wire.Config config = Wire.decodeConfig(Wire.encodeConfig(new Wire.Config(4, 32, "rules")));
+        assertEquals(4, config.threads);
+        assertEquals(32, config.queueCapacity);
+        assertEquals("rules", config.rulesText);
+    }
 }
