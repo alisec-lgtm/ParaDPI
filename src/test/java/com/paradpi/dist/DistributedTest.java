@@ -40,4 +40,12 @@ class DistributedTest {
     void transportName() throws Exception {
         assertEquals("local", LocalTransport.createWorld(1).get(0).name());
     }
+
+    @Test
+    void binaryDelivery() throws Exception {
+        List<Transport> world = LocalTransport.createWorld(2);
+        byte[] data = {0, 1, (byte) 255};
+        world.get(0).send(1, data);
+        assertArrayEquals(data, world.get(1).receive(0));
+    }
 }
