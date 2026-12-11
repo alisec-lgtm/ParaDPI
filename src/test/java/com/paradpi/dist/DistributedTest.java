@@ -18,4 +18,11 @@ class DistributedTest {
     void negativeWorldSize() throws Exception {
         assertThrows(IllegalArgumentException.class, () -> LocalTransport.createWorld(-1));
     }
+
+    @Test
+    void singleRankWorld() throws Exception {
+        Transport rank = LocalTransport.createWorld(1).get(0);
+        assertEquals(0, rank.rank());
+        assertEquals(1, rank.size());
+    }
 }
