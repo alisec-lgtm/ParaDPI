@@ -73,4 +73,13 @@ class DistributedTest {
         assertArrayEquals(new byte[]{2}, world.get(0).receive(1));
         assertArrayEquals(new byte[]{1}, world.get(1).receive(0));
     }
+
+    @Test
+    void senderIsolation() throws Exception {
+        List<Transport> world = LocalTransport.createWorld(3);
+        world.get(1).send(0, new byte[]{1});
+        world.get(2).send(0, new byte[]{2});
+        assertArrayEquals(new byte[]{2}, world.get(0).receive(2));
+        assertArrayEquals(new byte[]{1}, world.get(0).receive(1));
+    }
 }
