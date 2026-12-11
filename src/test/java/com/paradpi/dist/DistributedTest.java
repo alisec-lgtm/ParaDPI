@@ -103,4 +103,10 @@ class DistributedTest {
         assertThrows(IllegalArgumentException.class, () -> rank.send(0, new byte[0]));
         assertThrows(IllegalArgumentException.class, () -> rank.receive(0));
     }
+
+    @Test
+    void endMarker() throws Exception {
+        assertArrayEquals(new byte[]{Wire.END}, Wire.encodeEnd());
+        assertEquals(Wire.END, Wire.typeOf(Wire.encodeEnd()));
+    }
 }
