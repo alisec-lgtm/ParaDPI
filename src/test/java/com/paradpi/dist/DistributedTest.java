@@ -48,4 +48,11 @@ class DistributedTest {
         world.get(0).send(1, data);
         assertArrayEquals(data, world.get(1).receive(0));
     }
+
+    @Test
+    void emptyDelivery() throws Exception {
+        List<Transport> world = LocalTransport.createWorld(2);
+        world.get(0).send(1, new byte[0]);
+        assertArrayEquals(new byte[0], world.get(1).receive(0));
+    }
 }
