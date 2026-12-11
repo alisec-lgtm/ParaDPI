@@ -25,4 +25,14 @@ class DistributedTest {
         assertEquals(0, rank.rank());
         assertEquals(1, rank.size());
     }
+
+    @Test
+    void rankNumbering() throws Exception {
+        List<Transport> world = LocalTransport.createWorld(4);
+        assertEquals(4, world.size());
+        for (int i = 0; i < world.size(); i++) {
+            assertEquals(i, world.get(i).rank());
+            assertEquals(4, world.get(i).size());
+        }
+    }
 }
