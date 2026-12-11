@@ -121,4 +121,9 @@ class DistributedTest {
         assertThrows(java.io.IOException.class, () -> Wire.typeOf(null));
         assertThrows(java.io.IOException.class, () -> Wire.typeOf(new byte[0]));
     }
+
+    @Test
+    void errorRoundTrip() throws Exception {
+        assertEquals("worker failed", Wire.decodeError(Wire.encodeError("worker failed")));
+    }
 }
