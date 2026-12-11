@@ -115,4 +115,10 @@ class DistributedTest {
         assertArrayEquals(new byte[]{Wire.SHUTDOWN}, Wire.encodeShutdown());
         assertEquals(Wire.SHUTDOWN, Wire.typeOf(Wire.encodeShutdown()));
     }
+
+    @Test
+    void emptyWireMessage() throws Exception {
+        assertThrows(java.io.IOException.class, () -> Wire.typeOf(null));
+        assertThrows(java.io.IOException.class, () -> Wire.typeOf(new byte[0]));
+    }
 }
