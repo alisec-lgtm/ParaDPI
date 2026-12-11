@@ -13,4 +13,9 @@ class DistributedTest {
     void invalidWorldSizeIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> LocalTransport.createWorld(0));
     }
+
+    @Test
+    void negativeWorldSize() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> LocalTransport.createWorld(-1));
+    }
 }
