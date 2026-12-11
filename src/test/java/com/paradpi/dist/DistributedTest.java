@@ -126,4 +126,9 @@ class DistributedTest {
     void errorRoundTrip() throws Exception {
         assertEquals("worker failed", Wire.decodeError(Wire.encodeError("worker failed")));
     }
+
+    @Test
+    void nullError() throws Exception {
+        assertEquals("unknown error", Wire.decodeError(Wire.encodeError(null)));
+    }
 }
