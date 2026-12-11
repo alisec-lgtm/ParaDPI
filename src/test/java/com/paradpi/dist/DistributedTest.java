@@ -109,4 +109,10 @@ class DistributedTest {
         assertArrayEquals(new byte[]{Wire.END}, Wire.encodeEnd());
         assertEquals(Wire.END, Wire.typeOf(Wire.encodeEnd()));
     }
+
+    @Test
+    void shutdownMarker() throws Exception {
+        assertArrayEquals(new byte[]{Wire.SHUTDOWN}, Wire.encodeShutdown());
+        assertEquals(Wire.SHUTDOWN, Wire.typeOf(Wire.encodeShutdown()));
+    }
 }
