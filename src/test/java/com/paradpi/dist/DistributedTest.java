@@ -96,4 +96,11 @@ class DistributedTest {
         assertThrows(IllegalArgumentException.class, () -> rank.receive(2));
         assertThrows(IllegalArgumentException.class, () -> rank.receive(-1));
     }
+
+    @Test
+    void selfCommunication() throws Exception {
+        Transport rank = LocalTransport.createWorld(2).get(0);
+        assertThrows(IllegalArgumentException.class, () -> rank.send(0, new byte[0]));
+        assertThrows(IllegalArgumentException.class, () -> rank.receive(0));
+    }
 }
