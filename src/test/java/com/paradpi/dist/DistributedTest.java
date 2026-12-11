@@ -82,4 +82,11 @@ class DistributedTest {
         assertArrayEquals(new byte[]{2}, world.get(0).receive(2));
         assertArrayEquals(new byte[]{1}, world.get(0).receive(1));
     }
+
+    @Test
+    void invalidDestination() throws Exception {
+        Transport rank = LocalTransport.createWorld(2).get(0);
+        assertThrows(IllegalArgumentException.class, () -> rank.send(2, new byte[0]));
+        assertThrows(IllegalArgumentException.class, () -> rank.send(-1, new byte[0]));
+    }
 }
