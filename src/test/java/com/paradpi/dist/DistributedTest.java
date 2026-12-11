@@ -131,4 +131,9 @@ class DistributedTest {
     void nullError() throws Exception {
         assertEquals("unknown error", Wire.decodeError(Wire.encodeError(null)));
     }
+
+    @Test
+    void wrongMessageType() throws Exception {
+        assertThrows(java.io.IOException.class, () -> Wire.decodeError(Wire.encodeEnd()));
+    }
 }
