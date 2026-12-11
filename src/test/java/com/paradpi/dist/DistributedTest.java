@@ -35,4 +35,9 @@ class DistributedTest {
             assertEquals(4, world.get(i).size());
         }
     }
+
+    @Test
+    void transportName() throws Exception {
+        assertEquals("local", LocalTransport.createWorld(1).get(0).name());
+    }
 }
