@@ -149,4 +149,9 @@ class DistributedTest {
     void truncatedConfig() {
         assertThrows(java.io.IOException.class, () -> Wire.decodeConfig(new byte[]{Wire.CONFIG}));
     }
+
+    @Test
+    void emptyBatch() throws Exception {
+        assertTrue(Wire.decodeBatch(Wire.encodeBatch(List.of())).isEmpty());
+    }
 }
