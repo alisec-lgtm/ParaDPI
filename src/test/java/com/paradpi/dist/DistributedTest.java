@@ -169,4 +169,9 @@ class DistributedTest {
     void emptyError() throws Exception {
         assertEquals("", Wire.decodeError(Wire.encodeError("")));
     }
+
+    @Test
+    void unicodeError() throws Exception {
+        assertEquals("é漢", Wire.decodeError(Wire.encodeError("é漢")));
+    }
 }
