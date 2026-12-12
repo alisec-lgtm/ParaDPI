@@ -174,4 +174,9 @@ class DistributedTest {
     void unicodeError() throws Exception {
         assertEquals("é漢", Wire.decodeError(Wire.encodeError("é漢")));
     }
+
+    @Test
+    void truncatedBatch() throws Exception {
+        assertThrows(java.io.IOException.class, () -> Wire.decodeBatch(new byte[]{Wire.BATCH}));
+    }
 }
