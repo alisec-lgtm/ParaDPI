@@ -184,4 +184,9 @@ class DistributedTest {
     void negativeBatchCount() throws Exception {
         assertThrows(java.io.IOException.class, () -> Wire.decodeBatch(new byte[]{Wire.BATCH, -1, -1, -1, -1}));
     }
+
+    @Test
+    void wrongBatchType() throws Exception {
+        assertThrows(java.io.IOException.class, () -> Wire.decodeBatch(Wire.encodeShutdown()));
+    }
 }
