@@ -159,4 +159,9 @@ class DistributedTest {
     void unicodeConfig() throws Exception {
         assertEquals("é漢", Wire.decodeConfig(Wire.encodeConfig(new Wire.Config(1, 1, "é漢"))).rulesText);
     }
+
+    @Test
+    void emptyRules() throws Exception {
+        assertEquals("", Wire.decodeConfig(Wire.encodeConfig(new Wire.Config(1, 1, ""))).rulesText);
+    }
 }
