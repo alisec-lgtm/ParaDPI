@@ -194,4 +194,9 @@ class DistributedTest {
     void wrongConfigType() throws Exception {
         assertThrows(java.io.IOException.class, () -> Wire.decodeConfig(Wire.encodeError("error")));
     }
+
+    @Test
+    void truncatedError() throws Exception {
+        assertThrows(java.io.IOException.class, () -> Wire.decodeError(new byte[]{Wire.ERROR}));
+    }
 }
