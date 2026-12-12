@@ -189,4 +189,9 @@ class DistributedTest {
     void wrongBatchType() throws Exception {
         assertThrows(java.io.IOException.class, () -> Wire.decodeBatch(Wire.encodeShutdown()));
     }
+
+    @Test
+    void wrongConfigType() throws Exception {
+        assertThrows(java.io.IOException.class, () -> Wire.decodeConfig(Wire.encodeError("error")));
+    }
 }
