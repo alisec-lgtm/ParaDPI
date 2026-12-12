@@ -154,4 +154,9 @@ class DistributedTest {
     void emptyBatch() throws Exception {
         assertTrue(Wire.decodeBatch(Wire.encodeBatch(List.of())).isEmpty());
     }
+
+    @Test
+    void unicodeConfig() throws Exception {
+        assertEquals("é漢", Wire.decodeConfig(Wire.encodeConfig(new Wire.Config(1, 1, "é漢"))).rulesText);
+    }
 }
