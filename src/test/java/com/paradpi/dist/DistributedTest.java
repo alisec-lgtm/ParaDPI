@@ -164,4 +164,9 @@ class DistributedTest {
     void emptyRules() throws Exception {
         assertEquals("", Wire.decodeConfig(Wire.encodeConfig(new Wire.Config(1, 1, ""))).rulesText);
     }
+
+    @Test
+    void emptyError() throws Exception {
+        assertEquals("", Wire.decodeError(Wire.encodeError("")));
+    }
 }
