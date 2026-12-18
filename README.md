@@ -1,5 +1,136 @@
 # ParaDPI – Parallel and Distributed Deep Packet Inspection (Java 17)
 
+## V3 · Packet explorer and protocol inspection
+
+From a source checkout, run the following commands in the project folder (JDK 17+). On macOS or Linux use ./mvnw instead of .\mvnw.cmd.
+
+~~~powershell
+.\mvnw.cmd package
+java -jar target/paradpi.jar generate --out samples/demo.pcap --packets 100000
+java -jar target/paradpi.jar gui
+~~~
+
+The 100K capture is generated locally. The small protocol fixture is included. On Windows you can reopen the built application with **run-gui.bat**. Choose **Configure → Protocol demo → Done**
+and click **Run inspection**. Open **Packet explorer** or double-click an alert to jump to a
+frame. **Configure → Default demo** restores the 100K capture and ordinary rules. When using
+your own capture, select **rules/default.rules** or your own rules. The five demo rules are
+only for the included example and report benign matches.
+
+| Frame | What to check in the protocol demo |
+|---|---|
+| 1–3 | A three-segment HTTP request arrives out of order. Frame 3 fills the gap. It matches the decoded URI and Host rules. |
+| 4 | Duplicate TCP data does not repeat the alerts. |
+| 5 | A DNS A question for demo.test triggers a field match. |
+| 6–7 | The split TLS ClientHello reveals the test server name and offered TLS version. |
+| 8–11 | Skipped ARP and IPv6, a malformed header and an empty TCP segment. |
+
+The expected result is **11 frames, 8 parsed, 2 skipped, 1 malformed and 4 informational alerts**.
+An empty packet still counts as parsed. A reassembled frame is one that joined previously
+observed TCP data. The frame number identifies the segment that made a match observable.
+The desktop and mobile displays use one-based frame numbers like Wireshark. CLI and CSV
+packet_index remain zero-based for compatibility.
+
+### Exploring a capture
+
+* Open the explorer before inspecting for a metadata preview. After inspection, the index
+  links the engine's alerts to the capture. Reload reads the selected file as a fresh preview.
+  Re-run inspection after changing the capture or rules. Zero matches do not establish safety.
+* Filter by transport, application protocol, status or text. The table pages through 200
+  frames at a time. Select a row to view the rule IDs, application fields, sequence numbers,
+  flags and original frame bytes. The bytes view shows the selected physical frame, even
+  when the decoded fields span several frames. Wireshark is optional and installed separately.
+* A separate background pass indexes metadata on demand. The explorer reads up to 64 KiB
+  directly from the capture per selected frame. Metadata memory grows with frame count.
+  Application text previews are limited to 1,536 characters per row and 24 million characters
+  overall. Very large captures may require more JVM heap. Reports can contain sensitive data.
+
+### Detection scope
+
+Use the existing seven-column rule format. The pattern can be a literal or a field substring
+written as `@field=value`. Examples are in `rules/protocol-demo.rules`. Protocol, destination
+port, case sensitivity and severity still apply. Ordinary signatures also scan percent-decoded
+HTTP request targets and dotted DNS names. Run all ranks and socket workers with the V3 JAR
+because the packet batch format now carries TCP sequence numbers and flags.
+
+| Protocol | Supported fields |
+|---|---|
+| HTTP/1.x | http.method, http.uri, http.raw_uri, http.host, http.user_agent, http.headers, http.status |
+| DNS | dns.name, dns.type, dns.kind for the first IN question on UDP or TCP port 53 |
+| TLS | tls.record, tls.sni, tls.legacy_version, tls.offered for visible record or ClientHello data |
+
+Each worker owns directional TCP ranges for one run. Ranges merge only at adjacent or
+overlapping sequence numbers and the first seen bytes take precedence. Matching spans
+32-bit sequence wraparound. New SYNs, FIN, RST and a 120-second capture-time inactivity
+limit retire state. Each range retains the latest 16 KiB. Each direction retains up to 32
+ranges or 64 KiB. Each worker retains at most 16,384 directions and 8 MiB of payload.
+Very old retransmissions, missing data, late segments after close and evicted state can
+cause missed or repeated matches. Eviction can differ between worker layouts. Review the
+benchmark correctness column when comparing large workloads.
+
+Supported captures remain classic Ethernet PCAP with unfragmented IPv4 TCP/UDP.
+Application decoding is best effort. It covers common HTTP/1.x headers, DNS questions and
+a ClientHello contained within one TLS record, including records split over TCP. It does
+not decrypt traffic, reconstruct complete files, parse HTTP/2 or QUIC, or decode all
+possible application encodings. Older benchmark CSVs and the example speedup curve are
+historical data. Run Benchmark for current measurements.
+
+## Extended inspection profile
+
+In Configure, select rules/ParaDPI-Extended.rules to use the optional 216-rule profile with your own capture. Review alerts in context. The demo preset uses separate rules for its four expected matches.
+
+## Run the dashboard
+
+After the build and sample generation above, double-click **run-gui.bat** on Windows with Java 17 or later.
+For other platforms run `java -jar target/paradpi.jar gui` from the project directory.
+The packaged JAR includes FlatLaf 3.5.4. The demo capture and rules are already selected.
+
+**Configure** contains the capture, rules, inspection mode, thread and rank counts, sample
+generator, and the option to include MPI in benchmarks. Changes apply immediately.
+On smaller windows the sidebar becomes an icon strip or a page selector and charts stack vertically.
+
+**Mobile report** becomes available after a completed inspection. Save the HTML file and
+open it in a browser with JavaScript enabled on a computer or phone. The report includes
+all inspection alerts, IP addresses and rule descriptions even if filters were active.
+Keep it private for sensitive captures. It works offline without an external server. It is
+a snapshot. New captures, live monitoring and MPI jobs run in the desktop application.
+The benchmark panel is independent of the inspection. Check its dataset label before
+comparing results. The example is included until you run your own benchmark.
+
+1. Select **Multithreaded** and press **Run Inspection**. The example capture has 100,000 frames.
+   With the supplied rules, 98,981 packets are inspected and 3,561 alerts are expected.
+   Change the number of threads to explore how the packets are divided.
+2. Open **Alerts** to filter by severity and search for a flow, address, port, packet number,
+   timestamp, rule ID or description. **Save CSV** saves visible rows in display order.
+3. Select **Distributed (simulated ranks)** with 4 ranks and 2 threads per rank, then run again.
+   **Topology** shows rank 0 distributing batches to three workers. With just one rank,
+   rank 0 inspects locally. For a longer animation, generate a larger sample.
+4. **MPI cluster** uses MPJ Express 0.44 in multicore mode on this computer. Set MPJ_HOME or
+   browse to the folder containing lib/starter.jar. Use **Run MPI inspection** on this page
+   for real MPJ ranks. The top **Run Inspection** button uses the local mode selector.
+   The MPI log remains on the MPI page. The Overview, Topology and Alerts pages receive the MPI results.
+5. **Run Benchmark** compares sequential, threaded and simulated-rank configurations.
+   Check **Include MPI** to append MPJ measurements at 1, 2 and 4 ranks, using the threads per
+   rank set on the MPI page. The combined benchmark uses a warm-up and three measured runs
+   per configuration. Allow it to finish before changing the input files on disk.
+   The MPI page also offers a standalone benchmark with a configurable repeat count.
+   GUI benchmarks save fresh MPJ measurements in `results/mpi-<timestamp>.csv`.
+
+### Reading the graphs
+
+* Worker counts are packets, not CPU utilization. Balance is the mean count divided by the peak.
+  Animated links indicate recent counter changes. A dot represents activity, not one packet.
+  For distributed runs, live counts measure dispatch. Final counts come from the worker results.
+  Individual inspection timing includes reading the capture. Initial live elapsed time includes setup.
+* The Overview speedup curve starts with the labelled bundled example. Running a benchmark replaces it.
+  Benchmark times exclude capture parsing and use preloaded packets. The combined view divides the
+  local sequential median by each median, including MPJ. Efficiency divides this speedup by the number
+  of inspecting threads. The standalone MPI chart uses each launch's own sequential measurement.
+  Each engine checks alert equality against its own sequential reference. The combined view also checks
+  MPI packet and alert counts against the local run.
+* Interactive counters are disabled in benchmarks. Times vary by host, JVM warm-up and workload.
+  The GUI's simulated ranks and MPJ multicore mode both run on one computer. See the CLI sections
+  below for socket and multi-machine options.
+
 ParaDPI reads an offline packet capture (`.pcap`), searches every packet's payload for
 known attack strings with the **Aho-Corasick** algorithm, and reports alerts. The work
 runs in parallel on two levels:
@@ -53,7 +184,7 @@ java -jar target/paradpi.jar gui
 | `bench --pcap F --rules R [--threads 1,2,4,8] [--ranks 1,2,4] [--rank-threads N] [--runs N] [--csv results/benchmark.csv]` | Speedup / efficiency measurements plus correctness check. |
 | `master --pcap F --rules R --workers N [--port 5000] [--threads N]` | Rank 0 of a socket-based distributed run. |
 | `worker --host H [--port 5000]` | A worker rank that connects to the master (retries for 30 s). |
-| `gui` | Swing user interface: tabs Alerts, Benchmark (table + bar chart) and MPI (MPJ Express), which starts real MPI runs and the 1/2/4-rank MPI benchmark and shows their live output, table and chart. |
+| `gui` | Swing dashboard with Overview, Alerts, Topology, Benchmarks, MPI cluster and Run details. |
 | `help` | Usage text. |
 
 MPI runs use the separate entry point `com.paradpi.dist.MpiMain` (section 6.3).
@@ -236,6 +367,7 @@ identical to the sequential baseline.
 | MPJ Express `mpj.jar` | 0.44 | MPI for Java, only used by `MpiTransport`/`MpiMain`; kept in `lib/repo/` (project-local Maven repository) because it is not on Maven Central (MIT licence); not packed into our jar, `mpjrun` provides it |
 | `org.junit.jupiter:junit-jupiter` | 5.14.5 | Unit tests |
 | Swing, `java.util.concurrent` | JDK | GUI and threads |
+| FlatLaf | 3.5.4 | Dark Swing theme |
 
 Versions were verified on Maven Central and by building on JDK 21 with `--release 17`.
 
