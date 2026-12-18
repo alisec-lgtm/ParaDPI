@@ -71,11 +71,13 @@ public final class MainWindow extends JFrame {
     private final JLabel heading=label("Inspection overview",25,TEXT);
     private final JLabel state=label("Ready",14,MINT);
     private final JPanel alertPage=new JPanel(new BorderLayout());
-    private final String[] names={"Overview","Alerts","Topology","Benchmarks","MPI cluster","Run details"};
+    private final String[] names={"Overview","Alerts","Topology","Benchmarks","MPI cluster","Run details","Packet explorer"};
     private final JButton[] nav=new JButton[names.length];
     private final MpiPanel mpiPanel;
+    private final Explorer explorer=new Explorer(pcapField::getText);
+    private Path inspectedFile;
     private final JButton stopMpi=new JButton("Stop MPI");
-    private final JLabel context=label("Choose a capture or generate a sample to begin.",13,SOFT);
+    private final JLabel context=label("Run an inspection for alerts, or open Packet explorer to browse frames.",13,SOFT);
 
     MainWindow() {
         super("ParaDPI   /   Parallel deep packet inspection");
@@ -86,6 +88,7 @@ public final class MainWindow extends JFrame {
         if(Files.exists(capture)) pcapField.setText(capture.toString());
         mpiPanel=new MpiPanel(this::validatedInputs,this::setButtonsForMpi,statusLabel::setText);
         mpiPanel.connect(workload,()->{
+            beginCapture(Path.of(pcapField.getText().trim()));
             exportReady=false;
             displayAlerts(List.of());
             showPage(2);
@@ -93,7 +96,7 @@ public final class MainWindow extends JFrame {
             context.setVisible(true);
             context.setText(workload.source.getText());
             summaryArea.setText("See MPI cluster for the inspection log.");
-        },items->{displayAlerts(items);exportReady=true;mobile.setEnabled(true);});
+        },items->{displayAlerts(items);indexCapture(items);exportReady=true;mobile.setEnabled(true);});
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         side=sidebar(cores);
         canvas.add(side,BorderLayout.WEST);
@@ -118,6 +121,20 @@ public final class MainWindow extends JFrame {
         mpiPanel.setPreferredSize(new Dimension(865,470));
         pages.add(scroll(mpiPanel),names[4]);
         pages.add(scroll(summaryArea),names[5]);
+        pages.add(explorer,names[6]);
+        alerts.table.setToolTipText("Double-click an alert to inspect the original frame");
+        alerts.table.addMouseListener(new java.awt.event.MouseAdapter(){
+            public void mouseClicked(java.awt.event.MouseEvent e){
+                int row=alerts.table.rowAtPoint(e.getPoint());
+                if(e.getClickCount()==2 && row>=0 && inspectedFile!=null){
+                    int index=alerts.table.convertRowIndexToModel(row);
+                    int frame=(int)alertModel.getAlerts().get(index).getPacketIndex();
+                    explorer.prepare(inspectedFile,alertModel.getAlerts());
+                    explorer.jump(frame);
+                    showPage(6);
+                }
+            }
+        });
         body.add(pages);
         JPanel footer=new JPanel(new BorderLayout(8,0));
         statusLabel.setForeground(SOFT);
@@ -175,9 +192,9 @@ public final class MainWindow extends JFrame {
         brand.setHorizontalAlignment(SwingConstants.CENTER);
         side.putClientProperty("brand",brand);
         list.add(brand);
-        for(int i=0;i<names.length;i++) {
+        for(int i:new int[]{0,6,1,2,3,4,5}) {
             int target=i;
-            JButton b=nav[i]=new JButton(names[i],new Glyph(i,19));
+            JButton b=nav[i]=new JButton(names[i],new Glyph(i==6?13:i,18));
             b.setToolTipText(names[i]);
             b.getAccessibleContext().setAccessibleName(names[i]);
             b.setIconTextGap(14);
@@ -198,12 +215,13 @@ public final class MainWindow extends JFrame {
     }
 
     private void showPage(int index) {
+        if(index==6)explorer.activate();
         currentPage=index;
         syncing=true;
         pagePicker.setSelectedIndex(index);
         syncing=false;
         resizePage();
-        heading.setText(index==0?"Inspection overview":names[index]);
+        heading.setText(index==0?"Overview":names[index]);
         for(int i=0;i<nav.length;i++) {
             nav[i].setBackground(i==index?new Color(0x11354b):NAV);
             nav[i].setForeground(i==index?MINT:SOFT);
@@ -246,6 +264,7 @@ public final class MainWindow extends JFrame {
     }
 
     private void configureRun(){
+        String previous=pcapField.getText();
         JPanel form=new JPanel(new GridLayout(0,1,0,7));
         form.setBorder(new EmptyBorder(8,4,8,4));
         form.add(label("Packet capture",14,SOFT));
@@ -256,16 +275,30 @@ public final class MainWindow extends JFrame {
         form.add(modeBox);
         form.add(row(new JLabel("Threads / rank"),threadsSpinner,new JLabel("Ranks"),ranksSpinner));
         form.add(includeMpi);
-        form.add(generateButton);
+        JButton example=new JButton("Protocol demo");
+        example.addActionListener(e->{
+            pcapField.setText(Path.of("samples","protocol-demo.pcap").toString());
+            rulesField.setText(Path.of("rules","protocol-demo.rules").toString());
+        });
+        JButton normal=new JButton("Default demo");
+        normal.addActionListener(e->{
+            pcapField.setText(Path.of("samples","demo.pcap").toString());
+            rulesField.setText(Path.of("rules","default.rules").toString());
+        });
+        generateButton.setText("Generate…");
+        form.add(row(example,normal,generateButton));
         form.add(label("Changes apply immediately. Use Done to return.",13,SOFT));
         form.setPreferredSize(new Dimension(Math.min(540,Math.max(300,getWidth()-92)),458));
         JOptionPane.showOptionDialog(this,form,"Inspection settings",JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE,null,new Object[]{"Done"},"Done");
+        if(!previous.equals(pcapField.getText()))resetPreview();
         describeInputs();
     }
 
     private void setupControls(){
         primary(runButton);
+        configure.putClientProperty("JButton.buttonType","toolBarButton");
+        mobile.putClientProperty("JButton.buttonType","toolBarButton");
         runButton.setIcon(new Glyph(9,16));
         benchButton.setIcon(new Glyph(3,16));
         runButton.setText("Run inspection");
@@ -282,7 +315,7 @@ public final class MainWindow extends JFrame {
         inputsLabel.setIcon(new Glyph(11,17));
         inputsLabel.setIconTextGap(9);
         inputsLabel.setBorder(new EmptyBorder(0,6,0,0));
-        state.setOpaque(true);
+        state.setOpaque(false);
         state.setBackground(new Color(0x103537));
         state.setForeground(GREEN);
         state.setBorder(new EmptyBorder(4,10,4,10));
@@ -301,7 +334,7 @@ public final class MainWindow extends JFrame {
             nav[i].setText(mode==1?"":names[i]);
             nav[i].setHorizontalAlignment(mode==1?SwingConstants.CENTER:SwingConstants.LEFT);
         }
-        side.setPreferredSize(new Dimension(mode==1?76:196,480));
+        side.setPreferredSize(new Dimension(mode==1?76:206,480));
         int margin=compact?12:20;
         body.setBorder(new EmptyBorder(15,margin,10,margin));
         header.removeAll();
@@ -321,6 +354,7 @@ public final class MainWindow extends JFrame {
         header.add(setup,BorderLayout.SOUTH);
         charts.setLayout(new GridLayout(narrow?2:1,narrow?1:2,14,14));
         workload.tiles.setLayout(new GridLayout(narrow?2:1,narrow?2:4,12,12));
+        explorer.adapt(compact);
         alerts.adapt(compact);
         describeInputs();
         resizePage();
@@ -329,7 +363,7 @@ public final class MainWindow extends JFrame {
     }
 
     private void resizePage(){
-        int minH=widthMode==3?(currentPage==0?1080:730):670;
+        final int minH=widthMode==3?(currentPage==0?1080:currentPage==6?875:730):670;
         canvas.setPreferredSize(new Dimension(485,minH));
         alerts.page.setPreferredSize(new Dimension(400,widthMode>=2?211:177));
     }
@@ -440,6 +474,21 @@ public final class MainWindow extends JFrame {
 
     // ------------------------------------------------------------------ inspection
 
+    private void resetPreview(){
+        explorer.prepare(null,null);
+        if(currentPage==6)explorer.activate();
+    }
+
+    private void beginCapture(Path path){
+        inspectedFile=path.toAbsolutePath();
+        explorer.prepare(inspectedFile,null);
+    }
+
+    private void indexCapture(List<Alert> items){
+        explorer.prepare(inspectedFile,items);
+        if(currentPage==6)explorer.activate();
+    }
+
     private void displayAlerts(List<Alert> items) {
         alerts.search.setText("");
         alerts.severity.setSelectedIndex(0);
@@ -464,6 +513,7 @@ public final class MainWindow extends JFrame {
         context.setVisible(false);
         context.setText("Last inspection · "+description);
         var counters=workload.start(in[0].getFileName()+" · "+mode,cluster?ranks:0,n);
+        beginCapture(in[0]);
         displayAlerts(List.of());
         showPage(cluster?2:0);
         exportReady=false;
@@ -500,10 +550,12 @@ public final class MainWindow extends JFrame {
                     summaryArea.setText(summary);
                     summaryArea.setCaretPosition(0);
                     alertModel.setAlerts(result.getAlerts());
+                    indexCapture(result.getAlerts());
                     exportReady=true;
                     workload.finish(result.getPacketsPerWorker(),result.getAlerts().size(),result.elapsedMillis());
                     alerts.filter();
                     if(summary.contains("Rejected rule lines:")){context.setText("Rejected rules · see Run details");context.setVisible(true); }
+                    if(result.getAlerts().isEmpty()){context.setText("No rule matches. Open Packet explorer to review coverage and skipped frames.");context.setVisible(true);}
                     ReadStats s = result.getReadStats();
                     setBusy(false, String.format(Locale.ROOT, "Done: %d packets, %d alerts, %.0f ms, %,.0f packets/s",
                             s.parsed.get(), result.getAlerts().size(), result.elapsedMillis(), result.packetsPerSecond()));
@@ -629,6 +681,7 @@ public final class MainWindow extends JFrame {
                 try {
                     SyntheticPcapGenerator.Summary s = get();
                     pcapField.setText(out.toAbsolutePath().toString());
+                    resetPreview();
                     describeInputs();
                     setBusy(false, "Generated " + out.getFileName() + ": " + s);
                 } catch (Exception e) {

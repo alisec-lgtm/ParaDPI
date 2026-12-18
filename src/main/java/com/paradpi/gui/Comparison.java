@@ -27,7 +27,7 @@ final class Comparison {
     private long packets;
 
     Comparison() {
-        preview.add(label("Thread speedup vs sequential",17,TEXT),BorderLayout.NORTH);
+        preview.add(label("Speedup vs sequential",16,TEXT),BorderLayout.NORTH);
         preview.add(scaling);
         preview.add(origin,BorderLayout.SOUTH);
         JTable table=new JTable(model);

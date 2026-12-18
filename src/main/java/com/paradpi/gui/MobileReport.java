@@ -50,7 +50,7 @@ record MobileReport(String source,String unit,long[] counts,String elapsed,Strin
             for(int i=0;i<alerts.size();i++){
                 Alert a=alerts.get(i);
                 if(i>0) w.write(",");
-                w.write(array(String.valueOf(a.getPacketIndex()),a.formattedTime(),a.getFlow().toString(),
+                w.write(array(String.valueOf(a.getPacketIndex()+1),a.formattedTime(),a.getFlow().toString(),
                         String.valueOf(a.getRule().getId()),a.getRule().getSeverity().name(),a.getRule().getDescription()));
             }
             w.write("]]");

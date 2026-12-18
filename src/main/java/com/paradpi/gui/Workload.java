@@ -9,7 +9,7 @@ import static com.paradpi.gui.Theme.*;
 
 /** One snapshot drives both the overview and the scrollable topology. EDT only. */
 final class Workload {
-    final JLabel title = label("Worker load",17,TEXT);
+    final JLabel title = label("Worker load",16,TEXT);
     final JLabel details = label("Run an inspection to see packet distribution.",13,SOFT);
     final JLabel source = label("No inspection yet",14,MINT);
     final JLabel[] metrics = new JLabel[4];
@@ -29,11 +29,11 @@ final class Workload {
     Workload() {
         String[] names = {"Packets inspected","Packets / sec","Alerts","Elapsed (s)"};
         int[] icons={11,7,1,6};
-        Color[] accents={MINT,BLUE,new Color(0xffbe70),VIOLET};
+        Color[] accents={TEXT,MINT,TEXT,TEXT};
         for (int i=0;i<4;i++) {
             JPanel p = card();
             JLabel l=label(names[i],13,SOFT);
-            l.setIcon(new Glyph(icons[i],17));
+            l.setIcon(new Glyph(icons[i],15));
             l.setIconTextGap(8);
             p.add(l,BorderLayout.NORTH);
             metrics[i] = label("—",26,accents[i]);
@@ -152,8 +152,8 @@ final class Workload {
             for(int i=0;i<n;i++) {
                 int x=(int)(5+(i+.5)*step), width=(int)Math.max(2,Math.min(66,step*.64));
                 int y=base-(int)((base-22)*values[i]/peak);
-                d.setPaint(new GradientPaint(x,y,distributed?VIOLET:MINT,x,base,distributed?new Color(0x6a52d6):new Color(0x1862c1)));
-                d.fillRoundRect(x-width/2,y,width,base-y,6,6);
+                d.setPaint(new GradientPaint(x,y,distributed?VIOLET:MINT,x,base,distributed?new Color(0x6a52d6):new Color(0x398da7)));
+                d.fillRoundRect(x-width/2,y,width,base-y,10,10);
                 d.setColor(SOFT);
                 if(i%Math.max(1,(int)Math.ceil(32/step))==0) center(d,(distributed?"R":"T")+(i+1),x,h-5);
                 String count=fmt("%,d",values[i]);

@@ -6,11 +6,11 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
 final class Theme {
-    static final Color BG = new Color(0x080f1c), CARD = new Color(0x101e30),
-            EDGE = new Color(0x273e57), TEXT = new Color(0xeaf3ff), SOFT = new Color(0xadc2d9),
-            MINT = new Color(0x42dcf5), BLUE = new Color(0x78aaff), RED = new Color(0xff8988);
+    static final Color BG = new Color(0x0c111b), CARD = new Color(0x151e2d),
+            EDGE = new Color(0x28354a), TEXT = new Color(0xeaf3ff), SOFT = new Color(0xadc2d9),
+            MINT = new Color(0x6edbd5), BLUE = new Color(0x91b5ff), RED = new Color(0xff8988);
 
-    static final Color GREEN=new Color(0x52e4b3), VIOLET=new Color(0xc1a3ff), NAV=new Color(0x0c1728);
+    static final Color GREEN=new Color(0x52e4b3), VIOLET=new Color(0xc1a3ff), NAV=new Color(0x101725);
 
     static void install() {
         FlatDarkLaf.setup();
@@ -25,19 +25,22 @@ final class Theme {
                 "TableHeader.separatorColor","TableHeader.bottomSeparatorColor","Table.gridColor","ProgressBar.background"})
             UIManager.put(key,EDGE);
         for (String key : new String[]{"Button.arc","Component.arc","TextComponent.arc","ProgressBar.arc"})
-            UIManager.put(key,12);
-        UIManager.put("Component.arc",10);
+            UIManager.put(key,22);
+        UIManager.put("Component.arc",20);
         UIManager.put("Component.focusWidth",1);
         UIManager.put("Component.innerFocusWidth",0);
         UIManager.put("Button.focusedBorderColor",MINT);
         UIManager.put("Button.hoverBorderColor",BLUE);
+        UIManager.put("TableHeader.separatorColor",CARD);
+        UIManager.put("TableHeader.bottomSeparatorColor",CARD);
+        UIManager.put("Table.alternateRowColor",new Color(0x182335));
         UIManager.put("TableHeader.height",32);
         UIManager.put("Component.minimumHeight",34);
         UIManager.put("CheckBox.background",BG);
         UIManager.put("ProgressBar.foreground", MINT);
         UIManager.put("Component.focusColor", MINT);
         UIManager.put("Table.rowHeight", 32);
-        UIManager.put("Table.showHorizontalLines", true);
+        UIManager.put("Table.showHorizontalLines", false);
         UIManager.put("Table.selectionBackground", new Color(0x1c4856));
         UIManager.put("TableHeader.foreground",SOFT);
         UIManager.put("ScrollBar.width",10);
@@ -49,14 +52,14 @@ final class Theme {
             protected void paintComponent(Graphics g) {
                 Graphics2D d = graphics(g);
                 d.setColor(CARD);
-                d.fillRoundRect(0,0,getWidth(),getHeight(),18,18);
-                d.setColor(EDGE);
-                d.drawRoundRect(0,0,getWidth()-1,getHeight()-1,18,18);
+                d.fillRoundRect(0,0,getWidth(),getHeight(),30,30);
+                d.setColor(new Color(0x1c293b));
+                d.drawRoundRect(0,0,getWidth()-1,getHeight()-1,30,30);
                 d.dispose();
             }
         };
         p.setOpaque(false);
-        p.setBorder(new EmptyBorder(12,16,12,16));
+        p.setBorder(new EmptyBorder(13,18,13,18));
         return p;
     }
 

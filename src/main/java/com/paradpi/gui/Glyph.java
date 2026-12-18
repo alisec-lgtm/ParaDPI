@@ -33,6 +33,7 @@ record Glyph(int id, int size) implements Icon {
             case 10 -> {g.drawRoundRect(5,1,14,22,4,4);g.drawLine(11,19,13,19);}
             case 11 -> {g.drawPolygon(new int[]{2,12,22,12},new int[]{7,2,7,12},4);
                 for(int i:new int[]{12,17})g.drawPolyline(new int[]{2,12,22},new int[]{i,i+5,i},3);}
+            case 13 -> {g.drawOval(3,3,13,13);g.drawLine(15,15,21,21);g.drawLine(7,9,12,9);}
             case 12 -> {
                 g.setColor(Theme.MINT);
                 g.fillPolygon(new int[]{2,12,22,21,18,12,6,3},new int[]{5,1,5,13,18,23,18,13},8);

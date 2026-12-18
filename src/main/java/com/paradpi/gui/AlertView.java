@@ -52,7 +52,7 @@ final class AlertView {
         sorter.addRowSorterListener(e->updateCount());
         filters.setOpaque(false);
         header.setOpaque(false);
-        header.add(row(label("Alerts",17,TEXT),count),BorderLayout.WEST);
+        header.add(row(label("Alerts",16,TEXT),count),BorderLayout.WEST);
         filters.add(search);
         filters.add(row(severity,save),BorderLayout.EAST);
         adapt(false);
@@ -62,7 +62,7 @@ final class AlertView {
 
     void adapt(boolean compact){
         header.remove(filters);
-        save.setText(compact?"CSV":"Export CSV");
+        save.setText(compact?"CSV":"Save CSV");
         save.setToolTipText("Export all matching alerts in display order");
         search.setColumns(compact?8:19);
         header.add(filters,compact?BorderLayout.SOUTH:BorderLayout.EAST);
