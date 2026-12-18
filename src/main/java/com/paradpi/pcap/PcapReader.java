@@ -54,6 +54,10 @@ public final class PcapReader {
         }
     }
 
+    private static final class ConsumerFailure extends RuntimeException {
+        ConsumerFailure(RuntimeException cause){super(cause);}
+    }
+
     private PcapReader() {
     }
 
@@ -125,6 +129,16 @@ public final class PcapReader {
      * @throws InterruptedException if the sink was interrupted (reading stops)
      */
     public static ReadStats read(Path file, PacketSink sink) throws IOException, InterruptedException {
+        return read(file,sink,null);
+    }
+
+    /** Read-only observer used by the explorer. Offset points to the first Ethernet byte. */
+    @FunctionalInterface
+    public interface Frames {
+        void visit(long index,long time,long offset,int length,PacketParser.Result parsed);
+    }
+
+    public static ReadStats read(Path file,PacketSink sink,Frames observer) throws IOException,InterruptedException {
         Header header = checkFile(file);
         long fileSize = Files.size(file);
         ReadStats stats = new ReadStats();
@@ -139,7 +153,12 @@ public final class PcapReader {
             Pcap pcap = Pcap.openStream(in);
             try {
                 // The library calls our method once per frame. Returning false stops the loop.
-                pcap.loop(frame -> handleFrame(frame, header, stats, sink, bytesConsumed, interrupted));
+                pcap.loop(frame -> {
+                    try {return handleFrame(frame,header,stats,sink,bytesConsumed,interrupted,observer);}
+                    catch(RuntimeException e){throw new ConsumerFailure(e);}
+                });
+            } catch (ConsumerFailure failure) {
+                throw (RuntimeException)failure.getCause();
             } catch (Exception e) {
                 // A broken record in the middle of the file: keep what we have, count it.
                 stats.malformed.incrementAndGet();
@@ -169,12 +188,19 @@ public final class PcapReader {
      */
     private static boolean handleFrame(io.pkts.packet.Packet frame, Header header, ReadStats stats,
                                        PacketSink sink, long[] bytesConsumed,
-                                       InterruptedException[] interrupted) {
+                                       InterruptedException[] interrupted,Frames observer) {
+        if(Thread.currentThread().isInterrupted()){
+            interrupted[0]=new InterruptedException();
+            return false;
+        }
+        long offset=bytesConsumed[0]+RECORD_HEADER_SIZE;
         long index = stats.framesRead.getAndIncrement();
         if (frame instanceof io.pkts.packet.PCapPacket) {
             bytesConsumed[0] += RECORD_HEADER_SIZE + ((io.pkts.packet.PCapPacket) frame).getCapturedLength();
         }
         PacketParser.Result r = PacketParser.parse(frame, index, header.nanoseconds);
+        if(observer!=null)observer.visit(index,frame.getArrivalTime()/(header.nanoseconds?1000:1),
+                offset,(int)(bytesConsumed[0]-offset),r);
         switch (r.status) {
             case PARSED:
                 stats.parsed.incrementAndGet();

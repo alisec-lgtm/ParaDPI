@@ -25,7 +25,7 @@ import java.util.List;
  * CONFIG : type | threads:int | queue:int | rulesLength:int | rulesText:UTF-8 bytes
  * BATCH  : type | count:int | count x PACKET
  *          PACKET = index:long | time:long | srcIp:int | dstIp:int | srcPort:u16 | dstPort:u16
- *                   | protocol:byte | payloadLength:int | payload bytes
+ *                   | protocol:byte | sequence:long | flags:byte | payloadLength:int | payload bytes
  * END    : type                                   (no more batches)
  * RESULT : type | inspected:long | elapsedNanos:long | threads:int | threads x count:long
  *          | alertCount:int | alertCount x ALERT
@@ -40,7 +40,7 @@ import java.util.List;
 public final class Wire {
 
     public static final byte CONFIG = 1;
-    public static final byte BATCH = 2;
+    public static final byte BATCH = 7; // V3 includes TCP sequence numbers and flags
     public static final byte END = 3;
     public static final byte RESULT = 4;
     public static final byte ERROR = 5;
@@ -121,6 +121,8 @@ public final class Wire {
                 out.writeLong(p.getIndex());
                 out.writeLong(p.getTimestampMicros());
                 writeFlow(out, p.getFlow());
+                out.writeLong(p.sequence());
+                out.writeByte(p.flags());
                 out.writeInt(p.getPayload().length);
                 out.write(p.getPayload());
             }
@@ -135,9 +137,11 @@ public final class Wire {
             long index = in.readLong();
             long time = in.readLong();
             FlowKey flow = readFlow(in);
+            long sequence=in.readLong();
+            int flags=in.readUnsignedByte();
             byte[] payload = new byte[checkedLength(in.readInt())];
             in.readFully(payload);
-            packets.add(new Packet(index, time, flow, payload));
+            packets.add(new Packet(index,time,flow,payload,sequence,flags));
         }
         return packets;
     }

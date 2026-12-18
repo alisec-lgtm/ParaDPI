@@ -38,9 +38,10 @@ public final class SequentialEngine implements InspectionEngine {
         long start = System.nanoTime();
         List<Alert> alerts = new ArrayList<>();
         long[] inspected = {0};
+        var session=new com.paradpi.match.Session(inspector);
 
         ReadStats stats = source.readAll(packet -> {
-            alerts.addAll(inspector.inspect(packet));
+            alerts.addAll(session.inspect(packet).alerts());
             inspected[0]++;
             if (progress != null) progress.set(0, inspected[0]);
         });

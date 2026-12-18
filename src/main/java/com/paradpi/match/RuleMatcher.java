@@ -26,10 +26,12 @@ public final class RuleMatcher {
     final Map<String, List<Rule>> caseInsensitiveRules;
 
     private final int ruleCount;
+    final List<Rule> fields;
 
     RuleMatcher(Trie caseSensitiveTrie, Trie caseInsensitiveTrie,
                 Map<String, List<Rule>> caseSensitiveRules,
-                Map<String, List<Rule>> caseInsensitiveRules, int ruleCount) {
+                Map<String, List<Rule>> caseInsensitiveRules, int ruleCount,List<Rule> fields) {
+        this.fields=fields;
         this.caseSensitiveTrie = caseSensitiveTrie;
         this.caseInsensitiveTrie = caseInsensitiveTrie;
         this.caseSensitiveRules = caseSensitiveRules;

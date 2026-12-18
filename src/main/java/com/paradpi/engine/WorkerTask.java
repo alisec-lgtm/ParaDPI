@@ -53,13 +53,14 @@ final class WorkerTask implements Callable<Long> {
     public Long call() throws InterruptedException {
         List<Alert> myAlerts = new ArrayList<>();
         long myCount = 0;
+        var session=new com.paradpi.match.Session(inspector);
         while (true) {
             Packet p = queue.take(); // blocks while the queue is empty
             if (p == Packet.POISON) {
                 break; // compared by reference: POISON is one unique object
             }
             try {
-                myAlerts.addAll(inspector.inspect(p));
+                myAlerts.addAll(session.inspect(p).alerts());
             } catch (RuntimeException e) {
                 // Remember the first error but KEEP TAKING packets: if this worker stopped,
                 // its queue would fill up and the reader would block forever (deadlock).

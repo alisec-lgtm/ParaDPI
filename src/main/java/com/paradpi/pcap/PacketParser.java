@@ -187,7 +187,10 @@ public final class PacketParser {
         if (nano) {
             time = time / 1000L; // pkts returns nanoseconds for nanosecond files; we use microseconds
         }
-        return Result.parsed(new Packet(index, time, flow, payload), truncated);
+        boolean tcp=protocol==FlowKey.PROTO_TCP;
+        long seq=tcp?((long)u16(raw,transport+4)<<16) | u16(raw,transport+6):-1;
+        int flags=tcp?raw[transport+13]&255:0;
+        return Result.parsed(new Packet(index,time,flow,payload,seq,flags),truncated);
     }
 
     /** Reads an unsigned 16-bit big-endian number. */
