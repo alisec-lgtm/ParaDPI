@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class WorkerTask implements Callable<Long> {
 
     private final int id;
+    private final java.util.concurrent.atomic.AtomicLongArray progress;
     private final BlockingQueue<Packet> queue;
     private final Inspector inspector;
     private final AlertCollector collector;
@@ -33,7 +34,8 @@ final class WorkerTask implements Callable<Long> {
 
     WorkerTask(int id, BlockingQueue<Packet> queue, Inspector inspector,
                AlertCollector collector, AtomicLong totalInspected,
-               AtomicReference<RuntimeException> failure) {
+               AtomicReference<RuntimeException> failure, java.util.concurrent.atomic.AtomicLongArray progress) {
+        this.progress = progress;
         this.id = id;
         this.queue = queue;
         this.inspector = inspector;
@@ -65,6 +67,7 @@ final class WorkerTask implements Callable<Long> {
                         "inspection of packet " + p.getIndex() + " failed on " + this, e));
             }
             myCount++;
+            if (progress != null) progress.lazySet(id, myCount);
         }
         totalInspected.addAndGet(myCount);
         collector.addAll(myAlerts);

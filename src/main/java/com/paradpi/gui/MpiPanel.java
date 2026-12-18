@@ -71,6 +71,37 @@ final class MpiPanel extends JPanel {
     };
     private final BarChart chart = new BarChart();
 
+    private Workload workload;
+    private Runnable openMap;
+    private Consumer<List<com.paradpi.model.Alert>> onAlerts;
+    private Path inspectionRules;
+    private java.util.concurrent.atomic.AtomicLongArray live;
+    private Consumer<List<String>> comparison;
+    private boolean completed;
+    private Path currentResults = resultsCsv();
+
+    void connect(Workload workload, Runnable openMap, Consumer<List<com.paradpi.model.Alert>> onAlerts) {
+        this.onAlerts=onAlerts;
+        this.workload=workload;
+        this.openMap=openMap;
+    }
+
+    private boolean telemetry(String line) {
+        if (live==null || completed || !(line.startsWith("@load ") || line.startsWith("@done "))) return false;
+        try {
+            String[] parts=line.substring(line.indexOf('[')+1,line.indexOf(']')).split(", ");
+            long[] counts=java.util.Arrays.stream(parts).mapToLong(Long::parseLong).toArray();
+            if(counts.length!=live.length()) return false;
+            for(int i=0;i<counts.length;i++) live.set(i,counts[i]);
+            if(line.startsWith("@done ")) {
+                String[] data=line.split(" ");
+                workload.finish(counts,Long.parseLong(data[1]),Double.parseDouble(data[2]));
+                completed=true;
+            }
+            return true;
+        } catch(RuntimeException invalid) {return false;}
+    }
+
     private volatile Process process;
     private volatile boolean stopRequested;
 
@@ -109,6 +140,8 @@ final class MpiPanel extends JPanel {
         output.setEditable(false);
         output.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         JTable table = new JTable(resultModel);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        for(int i=0;i<table.getColumnCount();i++) table.getColumnModel().getColumn(i).setPreferredWidth(110);
         JPanel resultPanel = new JPanel(new BorderLayout());
         JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setPreferredSize(new java.awt.Dimension(400, 110));
@@ -122,7 +155,14 @@ final class MpiPanel extends JPanel {
 
         runButton.addActionListener(e -> startInspection());
         benchButton.addActionListener(e -> startBenchmark());
-        loadButton.addActionListener(e -> loadResults(true));
+        loadButton.addActionListener(e -> {
+            JFileChooser fc=new JFileChooser(new java.io.File("results"));
+            fc.setSelectedFile(currentResults.toFile());
+            if(fc.showOpenDialog(this)==JFileChooser.APPROVE_OPTION) {
+                currentResults=fc.getSelectedFile().toPath();
+                loadResults(true);
+            }
+        });
         stopButton.addActionListener(e -> stop());
         stopButton.setEnabled(false);
         loadResults(false); // show earlier results, if any
@@ -130,6 +170,7 @@ final class MpiPanel extends JPanel {
 
     /** Called by the main window while it runs its own work. */
     void setOtherWorkRunning(boolean running) {
+        threadsSpinner.setEnabled(!running);
         runButton.setEnabled(!running);
         benchButton.setEnabled(!running);
         loadButton.setEnabled(!running);
@@ -215,6 +256,10 @@ final class MpiPanel extends JPanel {
         }
         int ranks = (Integer) ranksSpinner.getValue();
         List<List<String>> jobs = List.of(mpiCommand(home, ranks, in, List.of("--show", "10")));
+        inspectionRules=in[1];
+        completed=false;
+        live=workload.start("MPJ multicore · "+in[0].getFileName(),ranks,(Integer)threadsSpinner.getValue());
+        openMap.run();
         runJobs(home, jobs, List.of(ranks + " MPI rank(s)"), false);
     }
 
@@ -224,20 +269,20 @@ final class MpiPanel extends JPanel {
         if (home == null) {
             return;
         }
-        int runs = (Integer) runsSpinner.getValue();
+        benchmark(in,home,(Integer) runsSpinner.getValue(),null);
+    }
+
+    Path checkHome() {return checkedMpjHome();}
+
+    void benchmark(Path[] in,Path home,int runs,Consumer<List<String>> callback) {
+        comparison=callback;
+        currentResults=Path.of("results","mpi-"+System.currentTimeMillis()+".csv").toAbsolutePath();
         List<List<String>> jobs = new ArrayList<>();
         List<String> titles = new ArrayList<>();
         for (int ranks : new int[]{1, 2, 4}) {
             jobs.add(mpiCommand(home, ranks, in, List.of(
-                    "--runs", String.valueOf(runs), "--bench-csv", resultsCsv().toString())));
+                    "--runs", String.valueOf(runs), "--bench-csv", currentResults.toString())));
             titles.add(ranks + " MPI rank(s), " + runs + " measured runs + 1 warm-up");
-        }
-        try {
-            Files.deleteIfExists(resultsCsv()); // a fresh table for this benchmark
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(this, "Cannot replace " + resultsCsv() + ":\n" + e.getMessage(),
-                    "ParaDPI", JOptionPane.ERROR_MESSAGE);
-            return;
         }
         resultModel.setRowCount(0);
         chart.setRows(List.of());
@@ -258,6 +303,9 @@ final class MpiPanel extends JPanel {
         runButton.setEnabled(!busy);
         benchButton.setEnabled(!busy);
         loadButton.setEnabled(!busy);
+        ranksSpinner.setEnabled(!busy);
+        threadsSpinner.setEnabled(!busy);
+        runsSpinner.setEnabled(!busy);
         stopButton.setEnabled(busy);
         busyListener.accept(busy);
     }
@@ -270,6 +318,8 @@ final class MpiPanel extends JPanel {
         status.accept(benchmark ? "MPI benchmark running (this takes a few minutes) ..." : "MPI run started ...");
 
         new SwingWorker<Integer, String>() {
+            private List<com.paradpi.model.Alert> received;
+
             @Override
             protected Integer doInBackground() throws Exception {
                 for (int i = 0; i < jobs.size() && !stopRequested; i++) {
@@ -277,19 +327,33 @@ final class MpiPanel extends JPanel {
                     publish("> " + String.join(" ", jobs.get(i)));
                     ProcessBuilder pb = new ProcessBuilder(jobs.get(i));
                     pb.environment().put("MPJ_HOME", mpjHome.toString());
-                    pb.redirectErrorStream(true); // errors appear in the same output box
-                    process = pb.start();
-                    try (BufferedReader r = new BufferedReader(
-                            new InputStreamReader(process.getInputStream(), Charset.defaultCharset()))) {
-                        String line;
-                        while ((line = r.readLine()) != null) {
-                            publish(line);
+                    Path resultFile=benchmark?null:Files.createTempFile("paradpi-",".bin");
+                    try {
+                        if (!benchmark) {
+                            pb.environment().put("PARADPI_GUI","1");
+                            pb.environment().put("PARADPI_RESULT",resultFile.toString());
                         }
-                    }
-                    int code = process.waitFor();
-                    process = null;
-                    if (code != 0 && !stopRequested) {
-                        publish("(process ended with exit code " + code + ")");
+                        pb.redirectErrorStream(true); // errors appear in the same output box
+                        process = pb.start();
+                        if (stopRequested) stop();
+                        try (BufferedReader r = new BufferedReader(
+                                new InputStreamReader(process.getInputStream(), Charset.defaultCharset()))) {
+                            String line;
+                            while ((line = r.readLine()) != null) {
+                                publish(line);
+                            }
+                        }
+                        int code = process.waitFor();
+                        process = null;
+                        if (code != 0 && !stopRequested) {
+                            throw new IOException("MPI exited with code "+code);
+                        }
+                        if (!benchmark && !stopRequested) {
+                            var rules=com.paradpi.rules.RuleLoader.loadFile(inspectionRules);
+                            received=com.paradpi.dist.Wire.decodeResult(Files.readAllBytes(resultFile),rules).alerts;
+                        }
+                    } finally {
+                        if (resultFile!=null) Files.deleteIfExists(resultFile);
                     }
                     publish("");
                 }
@@ -299,6 +363,7 @@ final class MpiPanel extends JPanel {
             @Override
             protected void process(List<String> lines) {
                 for (String line : lines) {
+                    if (telemetry(line)) continue;
                     output.append(line + "\n");
                 }
                 output.setCaretPosition(output.getDocument().getLength());
@@ -306,6 +371,8 @@ final class MpiPanel extends JPanel {
 
             @Override
             protected void done() {
+                if (!benchmark && (!completed || stopRequested)) workload.abort();
+                live=null;
                 setBusy(false);
                 try {
                     if (get() < 0) {
@@ -313,12 +380,18 @@ final class MpiPanel extends JPanel {
                         return;
                     }
                     if (benchmark) {
+                        List<String> rows=Files.readAllLines(currentResults);
+                        if (rows.size()!=4) throw new IOException("Incomplete MPI results. See MPI output.");
                         loadResults(true);
-                        status.accept("MPI benchmark finished. Results: " + resultsCsv());
+                        if (comparison!=null) comparison.accept(rows);
+                        status.accept("MPI benchmark complete · "+currentResults.getFileName());
                     } else {
-                        status.accept("MPI run finished (see the output).");
+                        if (!completed) throw new IOException("No final packet counts received. See MPI output.");
+                        onAlerts.accept(received);
+                        status.accept("MPI inspection complete. See Alerts for matches and MPI cluster for the log.");
                     }
                 } catch (Exception e) {
+                    if (!benchmark) workload.abort();
                     status.accept("MPI run failed.");
                     Throwable t = e.getCause() != null ? e.getCause() : e;
                     JOptionPane.showMessageDialog(MpiPanel.this, "Could not run MPJ Express:\n" + t.getMessage(),
@@ -330,9 +403,9 @@ final class MpiPanel extends JPanel {
 
     // ------------------------------------------------------------------ results
 
-    /** Reads results/benchmark-mpi.csv (written by MpiMain --bench-csv) into the table and chart. */
+    /** Read the selected MPJ benchmark file into the table and chart. */
     private void loadResults(boolean complainIfMissing) {
-        Path csv = resultsCsv();
+        Path csv = currentResults;
         resultModel.setRowCount(0);
         List<BarChart.Bar> bars = new ArrayList<>();
         if (!Files.isRegularFile(csv)) {

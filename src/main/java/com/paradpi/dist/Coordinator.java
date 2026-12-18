@@ -48,6 +48,13 @@ public final class Coordinator {
      */
     public static EngineResult run(Transport transport, PacketSource source, RuleSet rules,
                                    int threadsPerRank, int batchSize) throws IOException, InterruptedException {
+        return run(transport, source, rules, threadsPerRank, batchSize, null);
+    }
+
+    /** Counters track dispatched packets per rank, or completed packets per thread in a one-rank job. */
+    public static EngineResult run(Transport transport, PacketSource source, RuleSet rules,
+                                   int threadsPerRank, int batchSize, java.util.concurrent.atomic.AtomicLongArray progress)
+            throws IOException, InterruptedException {
         if (transport.rank() != 0) {
             throw new IllegalArgumentException("Coordinator must run on rank 0");
         }
@@ -62,7 +69,7 @@ public final class Coordinator {
             // No worker ranks: do the work locally with the thread pool.
             Inspector inspector = new Inspector(MatcherFactory.build(rules.getRules()));
             EngineResult local = new ThreadedEngine(inspector, threadsPerRank,
-                    ThreadedEngine.DEFAULT_QUEUE_CAPACITY).run(source);
+                    ThreadedEngine.DEFAULT_QUEUE_CAPACITY).monitor(progress).run(source);
             return new EngineResult(mode, local.getAlerts(), local.getReadStats(),
                     local.getPacketsInspected(), local.getPacketsPerWorker(), local.getElapsedNanos());
         }
@@ -89,7 +96,9 @@ public final class Coordinator {
                 List<Packet> batch = batches.get(w);
                 batch.add(packet);
                 if (batch.size() >= batchSize) {
+                    int count = batch.size();
                     sendBatch(transport, w + 1, batch);
+                    if (progress != null) progress.addAndGet(w, count);
                 }
             });
         } catch (BatchSendException e) {
@@ -99,7 +108,9 @@ public final class Coordinator {
         // 3. Flush partial batches, then tell every worker we are done.
         for (int w = 0; w < workers; w++) {
             if (!batches.get(w).isEmpty()) {
+                int count = batches.get(w).size();
                 sendBatch(transport, w + 1, batches.get(w));
+                if (progress != null) progress.addAndGet(w, count);
             }
             transport.send(w + 1, Wire.encodeEnd());
         }

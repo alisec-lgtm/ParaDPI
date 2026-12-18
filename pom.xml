@@ -25,6 +25,11 @@
     </repositories>
 
     <dependencies>
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.5.4</version>
+        </dependency>
         <!-- Pure-Java PCAP reader and Ethernet/IPv4/TCP/UDP header parser. -->
         <dependency>
             <groupId>io.pkts</groupId>

@@ -17,35 +17,12 @@ import com.paradpi.pcap.ReadStats;
 import com.paradpi.rules.RuleLoader;
 import com.paradpi.rules.RuleSet;
 
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JFileChooser;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JProgressBar;
-import javax.swing.JScrollPane;
-import javax.swing.JSpinner;
-import javax.swing.JSplitPane;
-import javax.swing.JTabbedPane;
-import javax.swing.JTable;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.SpinnerNumberModel;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
-import javax.swing.UIManager;
+import java.awt.*;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import com.paradpi.model.Alert;
+import static com.paradpi.gui.Theme.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.table.DefaultTableModel;
-import java.awt.BorderLayout;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -80,115 +57,288 @@ public final class MainWindow extends JFrame {
     private final JButton runButton = new JButton("Run Inspection");
     private final JButton benchButton = new JButton("Run Benchmark");
     private final JButton generateButton = new JButton("Generate sample PCAP...");
-    private final JButton saveButton = new JButton("Save alerts CSV...");
+    private final JButton saveButton = new JButton("Export filtered CSV");
     private final JLabel statusLabel = new JLabel("Ready.");
     private final JProgressBar progress = new JProgressBar();
     private final JTextArea summaryArea = new JTextArea(12, 60);
     private final AlertTableModel alertModel = new AlertTableModel();
-    private final DefaultTableModel benchModel = new DefaultTableModel(
-            new String[]{"Config", "Threads", "Median ms", "Packets/s", "Speedup", "Efficiency", "vs Seq", "Alerts", "Correct"}, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
-    private final JTabbedPane tabs = new JTabbedPane();
-    private final BarChart benchChart = new BarChart();
-    private MpiPanel mpiPanel;
+    private final Workload workload=new Workload();
+    private final Comparison comparison=new Comparison();
+    private final AlertView alerts=new AlertView(alertModel,saveButton);
+    private final JCheckBox includeMpi=new JCheckBox("Include MPI");
+    private final CardLayout layout=new CardLayout();
+    private final JPanel pages=new JPanel(layout), overview=new JPanel(new BorderLayout(0,12));
+    private final JLabel heading=label("Inspection overview",25,TEXT);
+    private final JLabel state=label("Ready",14,MINT);
+    private final JPanel alertPage=new JPanel(new BorderLayout());
+    private final String[] names={"Overview","Alerts","Topology","Benchmarks","MPI cluster","Run details"};
+    private final JButton[] nav=new JButton[names.length];
+    private final MpiPanel mpiPanel;
+    private final JButton stopMpi=new JButton("Stop MPI");
+    private final JLabel context=label("Choose a capture or generate a sample to begin.",13,SOFT);
 
-    private MainWindow() {
-        super("ParaDPI - Parallel Deep Packet Inspection");
-        int cores = Math.min(ThreadedEngine.MAX_THREADS, Runtime.getRuntime().availableProcessors());
-        threadsSpinner = new JSpinner(new SpinnerNumberModel(Math.max(1, cores), 1, ThreadedEngine.MAX_THREADS, 1));
-
-        Path defaultRules = Path.of("rules", "default.rules");
-        if (Files.exists(defaultRules)) {
-            rulesField.setText(defaultRules.toAbsolutePath().toString());
-        }
-        Path sample = Path.of("samples", "demo.pcap");
-        if (Files.exists(sample)) {
-            pcapField.setText(sample.toAbsolutePath().toString());
-        }
-
+    MainWindow() {
+        super("ParaDPI   /   Parallel deep packet inspection");
+        final int cores=Runtime.getRuntime().availableProcessors();
+        threadsSpinner=new JSpinner(new SpinnerNumberModel(Math.min(cores,ThreadedEngine.MAX_THREADS),1,ThreadedEngine.MAX_THREADS,1));
+        Path rules=Path.of("rules","default.rules"), capture=Path.of("samples","demo.pcap");
+        if(Files.exists(rules)) rulesField.setText(rules.toString());
+        if(Files.exists(capture)) pcapField.setText(capture.toString());
+        mpiPanel=new MpiPanel(this::validatedInputs,this::setButtonsForMpi,statusLabel::setText);
+        mpiPanel.connect(workload,()->{
+            exportReady=false;
+            displayAlerts(List.of());
+            showPage(2);
+            displayedConfig="MPI";
+            context.setVisible(true);
+            context.setText(workload.source.getText());
+            summaryArea.setText("See MPI cluster for the inspection log.");
+        },items->{displayAlerts(items);exportReady=true;mobile.setEnabled(true);});
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setLayout(new BorderLayout(8, 8));
-        add(buildInputPanel(), BorderLayout.NORTH);
-        add(buildResultPanel(), BorderLayout.CENTER);
-        add(buildStatusBar(), BorderLayout.SOUTH);
-
-        runButton.addActionListener(e -> startInspection());
-        benchButton.addActionListener(e -> startBenchmark());
-        generateButton.addActionListener(e -> startGenerate());
-        saveButton.addActionListener(e -> saveAlerts());
-        modeBox.addActionListener(e -> updateModeFields());
-        updateModeFields();
-
-        addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override
-            public void windowClosing(java.awt.event.WindowEvent e) {
-                mpiPanel.stop(); // do not leave MPI processes running after the window closes
-            }
+        side=sidebar(cores);
+        canvas.add(side,BorderLayout.WEST);
+        setupControls();
+        body.add(header,BorderLayout.NORTH);
+        charts.add(workload.overview);
+        charts.add(comparison.preview);
+        JPanel upper=new JPanel(new BorderLayout(0,12));
+        upper.add(workload.tiles,BorderLayout.NORTH);
+        upper.add(charts);
+        JPanel top=new JPanel(new BorderLayout(0,5));
+        top.add(context,BorderLayout.NORTH);
+        top.add(upper);
+        overview.add(top);
+        summaryArea.setEditable(false);
+        summaryArea.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));
+        summaryArea.setText("Local inspection and benchmark details will appear here.");
+        pages.add(overview,names[0]);
+        pages.add(alertPage,names[1]);
+        pages.add(workload.network,names[2]);
+        pages.add(comparison.page,names[3]);
+        mpiPanel.setPreferredSize(new Dimension(865,470));
+        pages.add(scroll(mpiPanel),names[4]);
+        pages.add(scroll(summaryArea),names[5]);
+        body.add(pages);
+        JPanel footer=new JPanel(new BorderLayout(8,0));
+        statusLabel.setForeground(SOFT);
+        statusLabel.setFont(statusLabel.getFont().deriveFont(13f));
+        footer.add(statusLabel);
+        progress.setPreferredSize(new Dimension(145,8));
+        JPanel track=new JPanel(new GridBagLayout());
+        track.add(progress);
+        footer.add(track,BorderLayout.EAST);
+        body.add(footer,BorderLayout.SOUTH);
+        canvas.add(body);
+        setMinimumSize(new Dimension(540,580));
+        JScrollPane viewport=scroll(canvas);
+        viewport.getHorizontalScrollBar().setUnitIncrement(30);
+        viewport.getViewport().setBackground(BG);
+        setContentPane(viewport);
+        viewport.addComponentListener(new java.awt.event.ComponentAdapter(){
+            public void componentResized(java.awt.event.ComponentEvent e){adapt(viewport.getWidth());}
         });
-
-        setMinimumSize(new Dimension(1000, 650));
-        pack();
+        adapt(1300);
+        runButton.addActionListener(e->startInspection());
+        benchButton.addActionListener(e->startBenchmark());
+        stopMpi.addActionListener(e->mpiPanel.stop());
+        generateButton.addActionListener(e->startGenerate());
+        saveButton.addActionListener(e->saveAlerts());
+        modeBox.addActionListener(e->{updateModeFields();describeInputs();});
+        threadsSpinner.addChangeListener(e->describeInputs());
+        ranksSpinner.addChangeListener(e->describeInputs());
+        updateModeFields();
+        showPage(0);
+        addWindowListener(new java.awt.event.WindowAdapter(){
+            public void windowClosing(java.awt.event.WindowEvent e){mpiPanel.stop();}
+        });
+        Rectangle screen=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(1390,screen.width),Math.min(905,screen.height));
         setLocationRelativeTo(null);
+        if(screen.height<850 || screen.width<1200) setExtendedState(MAXIMIZED_BOTH);
     }
 
-    /** Opens the window on the Swing event thread. */
     public static void open() {
-        SwingUtilities.invokeLater(() -> {
-            try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            } catch (Exception ignored) {
-                // the default look and feel is fine too
-            }
+        SwingUtilities.invokeLater(()->{
+            Theme.install();
             new MainWindow().setVisible(true);
         });
     }
 
-    // ------------------------------------------------------------------ layout
-
-    private JPanel buildInputPanel() {
-        JPanel p = new JPanel(new GridBagLayout());
-        p.setBorder(BorderFactory.createTitledBorder("Input"));
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(3, 5, 3, 5);
-        c.anchor = GridBagConstraints.WEST;
-
-        addRow(p, c, 0, "PCAP file:", pcapField, browseButton(pcapField, "PCAP capture (*.pcap)", "pcap"));
-        addRow(p, c, 1, "Rules file:", rulesField, browseButton(rulesField, "Rule files (*.rules, *.txt)", "rules", "txt"));
-
-        JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        options.add(new JLabel("Mode:"));
-        options.add(modeBox);
-        options.add(new JLabel("  Threads (per rank):"));
-        options.add(threadsSpinner);
-        options.add(new JLabel("  Ranks:"));
-        options.add(ranksSpinner);
-        c.gridx = 0; c.gridy = 2; c.gridwidth = 3; c.fill = GridBagConstraints.HORIZONTAL;
-        p.add(options, c);
-
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        runButton.setFont(runButton.getFont().deriveFont(Font.BOLD));
-        buttons.add(runButton);
-        buttons.add(benchButton);
-        buttons.add(generateButton);
-        buttons.add(saveButton);
-        c.gridy = 3;
-        p.add(buttons, c);
-        return p;
+    private JPanel sidebar(int cores) {
+        JPanel side=new JPanel(new BorderLayout());
+        side.setBackground(Theme.NAV);
+        side.setBorder(new EmptyBorder(18,10,18,10));
+        JPanel list=new JPanel(new GridLayout(0,1,0,8));
+        list.setOpaque(false);
+        JLabel brand=label(" ParaDPI",23,TEXT);
+        brand.setIcon(new Glyph(12,32));
+        brand.setHorizontalAlignment(SwingConstants.CENTER);
+        side.putClientProperty("brand",brand);
+        list.add(brand);
+        for(int i=0;i<names.length;i++) {
+            int target=i;
+            JButton b=nav[i]=new JButton(names[i],new Glyph(i,19));
+            b.setToolTipText(names[i]);
+            b.getAccessibleContext().setAccessibleName(names[i]);
+            b.setIconTextGap(14);
+            b.setPreferredSize(new Dimension(150,43));
+            b.setHorizontalAlignment(SwingConstants.LEFT);
+            b.setFont(new Font("Segoe UI",Font.PLAIN,15));
+            b.setBorderPainted(false);
+            b.addActionListener(e->showPage(target));
+            list.add(b);
+        }
+        side.add(list,BorderLayout.NORTH);
+        JLabel cpu=label("   "+cores+" logical CPUs",14,SOFT);
+        cpu.setIcon(new Glyph(4,18));
+        cpu.setBorder(new EmptyBorder(10,12,6,0));
+        side.putClientProperty("cpu",cpu);
+        side.add(cpu,BorderLayout.SOUTH);
+        return side;
     }
 
-    private static void addRow(JPanel p, GridBagConstraints c, int row, String label, JTextField field, JButton browse) {
-        c.gridwidth = 1;
-        c.gridy = row;
-        c.gridx = 0; c.fill = GridBagConstraints.NONE; c.weightx = 0;
-        p.add(new JLabel(label), c);
-        c.gridx = 1; c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1;
-        p.add(field, c);
-        c.gridx = 2; c.fill = GridBagConstraints.NONE; c.weightx = 0;
-        p.add(browse, c);
+    private void showPage(int index) {
+        currentPage=index;
+        syncing=true;
+        pagePicker.setSelectedIndex(index);
+        syncing=false;
+        resizePage();
+        heading.setText(index==0?"Inspection overview":names[index]);
+        for(int i=0;i<nav.length;i++) {
+            nav[i].setBackground(i==index?new Color(0x11354b):NAV);
+            nav[i].setForeground(i==index?MINT:SOFT);
+        }
+        if(index==0 || index==1) {
+            if(index==0) overview.add(alerts.page,BorderLayout.SOUTH);
+            else alertPage.add(alerts.page);
+        }
+        if(getContentPane() instanceof JScrollPane outer) outer.getViewport().setViewPosition(new Point());
+        layout.show(pages,names[index]);
+        pages.revalidate();
+        pages.repaint();
+    }
+
+    private final JButton configure=new JButton("Configure",new Glyph(8,17));
+    private final JButton mobile=new JButton("Mobile report",new Glyph(10,17));
+    private final JComboBox<String> pagePicker=new JComboBox<>(names);
+    private final JLabel inputsLabel=label("",14,SOFT);
+    private final JPanel charts=new JPanel(), canvas=new JPanel(new BorderLayout());
+    private final JPanel body=new JPanel(new BorderLayout(0,13)), header=new JPanel(new BorderLayout(0,10));
+    private JPanel side;
+    private int currentPage, widthMode=-1;
+    private boolean syncing;
+    private boolean exportReady;
+    private String displayedConfig="";
+    private String configKey(){
+        return String.join("\u0000",pcapField.getText(),rulesField.getText(),String.valueOf(modeBox.getSelectedItem()),
+                threadsSpinner.getValue().toString(),ranksSpinner.getValue().toString());
+    }
+
+    private void describeInputs(){
+        String file=new File(pcapField.getText()).getName();
+        String rules=new File(rulesField.getText()).getName();
+        String engine=MODE_SEQ.equals(modeBox.getSelectedItem())?"Sequential":
+                MODE_RANKS.equals(modeBox.getSelectedItem())?"Simulated · "+ranksSpinner.getValue()+" ranks × "+threadsSpinner.getValue()+"T":
+                "Multithreaded · "+threadsSpinner.getValue()+"T";
+        inputsLabel.setText((file.isBlank()?"No capture":file)+"    /    "+engine+(widthMode>=2?"":"    /    "+rules));
+        context.setVisible(!displayedConfig.equals(configKey()) || context.getText().contains("Rejected rules"));
+        inputsLabel.setToolTipText(pcapField.getText()+"   |   "+rulesField.getText());
+    }
+
+    private void configureRun(){
+        JPanel form=new JPanel(new GridLayout(0,1,0,7));
+        form.setBorder(new EmptyBorder(8,4,8,4));
+        form.add(label("Packet capture",14,SOFT));
+        form.add(fileField("",pcapField,browseButton(pcapField,"Packet capture","pcap")));
+        form.add(label("Detection rules",14,SOFT));
+        form.add(fileField("",rulesField,browseButton(rulesField,"Rule file","rules","txt")));
+        form.add(label("Inspection mode",14,SOFT));
+        form.add(modeBox);
+        form.add(row(new JLabel("Threads / rank"),threadsSpinner,new JLabel("Ranks"),ranksSpinner));
+        form.add(includeMpi);
+        form.add(generateButton);
+        form.add(label("Changes apply immediately. Use Done to return.",13,SOFT));
+        form.setPreferredSize(new Dimension(Math.min(540,Math.max(300,getWidth()-92)),458));
+        JOptionPane.showOptionDialog(this,form,"Inspection settings",JOptionPane.DEFAULT_OPTION,
+                JOptionPane.PLAIN_MESSAGE,null,new Object[]{"Done"},"Done");
+        describeInputs();
+    }
+
+    private void setupControls(){
+        primary(runButton);
+        runButton.setIcon(new Glyph(9,16));
+        benchButton.setIcon(new Glyph(3,16));
+        runButton.setText("Run inspection");
+        benchButton.setText("Benchmark");
+        stopMpi.setVisible(false);
+        configure.addActionListener(e->configureRun());
+        generateButton.setText("Generate sample PCAP");
+        mobile.setEnabled(false);
+        mobile.setToolTipText("Save an offline HTML report with all alerts, including IP addresses");
+        mobile.addActionListener(e->exportMobile());
+        includeMpi.setText("Include MPI in benchmarks");
+        includeMpi.addActionListener(e->benchButton.setText(includeMpi.isSelected()?"Benchmark + MPI":"Benchmark"));
+        pagePicker.addActionListener(e->{if(!syncing)showPage(pagePicker.getSelectedIndex());});
+        inputsLabel.setIcon(new Glyph(11,17));
+        inputsLabel.setIconTextGap(9);
+        inputsLabel.setBorder(new EmptyBorder(0,6,0,0));
+        state.setOpaque(true);
+        state.setBackground(new Color(0x103537));
+        state.setForeground(GREEN);
+        state.setBorder(new EmptyBorder(4,10,4,10));
+        statusLabel.addPropertyChangeListener("text",e->statusLabel.setToolTipText(statusLabel.getText()));
+    }
+
+    private void adapt(int width){
+        int mode=width>=1140?0:width>=940?1:width>=755?2:3;
+        if(mode==widthMode)return;
+        widthMode=mode;
+        boolean compact=mode>=2, narrow=mode==3;
+        side.setVisible(!compact);
+        ((JLabel)side.getClientProperty("brand")).setText(mode==1?"":" ParaDPI");
+        ((JLabel)side.getClientProperty("cpu")).setVisible(mode==0);
+        for(int i=0;i<nav.length;i++) {
+            nav[i].setText(mode==1?"":names[i]);
+            nav[i].setHorizontalAlignment(mode==1?SwingConstants.CENTER:SwingConstants.LEFT);
+        }
+        side.setPreferredSize(new Dimension(mode==1?76:196,480));
+        int margin=compact?12:20;
+        body.setBorder(new EmptyBorder(15,margin,10,margin));
+        header.removeAll();
+        JPanel head=new JPanel(new BorderLayout());
+        JPanel title=row(compact?pagePicker:heading,state);
+        if(narrow) title.add(label("ParaDPI",15,MINT),0);
+        JPanel buttons=row(stopMpi,benchButton,runButton);
+        head.add(title);
+        head.add(buttons,narrow?BorderLayout.SOUTH:BorderLayout.EAST);
+        if(narrow) ((BorderLayout)head.getLayout()).setVgap(8);
+        header.add(head,BorderLayout.NORTH);
+        JPanel setup=new JPanel(new BorderLayout(6,0));
+        setup.add(inputsLabel);
+        mobile.setText(compact?"":"Mobile report");
+        mobile.getAccessibleContext().setAccessibleName("Save mobile report");
+        setup.add(row(mobile,configure),BorderLayout.EAST);
+        header.add(setup,BorderLayout.SOUTH);
+        charts.setLayout(new GridLayout(narrow?2:1,narrow?1:2,14,14));
+        workload.tiles.setLayout(new GridLayout(narrow?2:1,narrow?2:4,12,12));
+        alerts.adapt(compact);
+        describeInputs();
+        resizePage();
+        canvas.revalidate();
+        canvas.repaint();
+    }
+
+    private void resizePage(){
+        int minH=widthMode==3?(currentPage==0?1080:730):670;
+        canvas.setPreferredSize(new Dimension(485,minH));
+        alerts.page.setPreferredSize(new Dimension(400,widthMode>=2?211:177));
+    }
+    private JPanel fileField(String caption,JTextField field,JButton b) {
+        JPanel p=new JPanel(new BorderLayout(7,0));
+        p.add(label("  "+caption,14,SOFT),BorderLayout.WEST);
+        p.add(field);
+        p.add(b,BorderLayout.EAST);
+        return p;
     }
 
     private JButton browseButton(JTextField target, String description, String... extensions) {
@@ -203,44 +353,6 @@ public final class MainWindow extends JFrame {
         return b;
     }
 
-    private JSplitPane buildResultPanel() {
-        summaryArea.setEditable(false);
-        summaryArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-
-        JTable alertTable = new JTable(alertModel);
-        alertTable.setAutoCreateRowSorter(true); // click a header to sort
-        alertTable.getColumnModel().getColumn(0).setPreferredWidth(70);
-        alertTable.getColumnModel().getColumn(1).setPreferredWidth(170);
-        alertTable.getColumnModel().getColumn(2).setPreferredWidth(260);
-        alertTable.getColumnModel().getColumn(3).setPreferredWidth(60);
-        alertTable.getColumnModel().getColumn(4).setPreferredWidth(70);
-        alertTable.getColumnModel().getColumn(5).setPreferredWidth(260);
-
-        JTable benchTable = new JTable(benchModel);
-        benchTable.setAutoCreateRowSorter(true);
-
-        tabs.addTab("Alerts", new JScrollPane(alertTable));
-        JSplitPane benchSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(benchTable), benchChart);
-        benchSplit.setResizeWeight(0.6);
-        tabs.addTab("Benchmark", benchSplit);
-        mpiPanel = new MpiPanel(this::validatedInputs, this::setButtonsForMpi, statusLabel::setText);
-        tabs.addTab("MPI (MPJ Express)", mpiPanel);
-
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
-                new JScrollPane(summaryArea), tabs);
-        split.setResizeWeight(0.35);
-        return split;
-    }
-
-    private JPanel buildStatusBar() {
-        JPanel p = new JPanel(new BorderLayout(8, 0));
-        p.setBorder(BorderFactory.createEmptyBorder(2, 8, 4, 8));
-        progress.setPreferredSize(new Dimension(160, 16));
-        p.add(statusLabel, BorderLayout.CENTER);
-        p.add(progress, BorderLayout.EAST);
-        return p;
-    }
-
     private void updateModeFields() {
         boolean ranks = MODE_RANKS.equals(modeBox.getSelectedItem());
         boolean seq = MODE_SEQ.equals(modeBox.getSelectedItem());
@@ -249,10 +361,17 @@ public final class MainWindow extends JFrame {
     }
 
     private void setBusy(boolean busy, String status) {
-        runButton.setEnabled(!busy);
+        configure.setEnabled(!busy);
+        mobile.setEnabled(!busy && exportReady);
+                runButton.setEnabled(!busy);
         benchButton.setEnabled(!busy);
         generateButton.setEnabled(!busy);
         saveButton.setEnabled(!busy);
+        state.setText(busy?"Running":status.contains("ailed")?"Failed":"Complete");
+        state.setForeground(busy?MINT:status.contains("ailed")?RED:GREEN);
+        state.setBackground(status.contains("ailed")?new Color(0x442237):new Color(0x103537));
+        includeMpi.setEnabled(!busy);
+        progress.setValue(busy||status.contains("ailed")?0:progress.getMaximum());
         progress.setIndeterminate(busy);
         statusLabel.setText(status);
         mpiPanel.setOtherWorkRunning(busy); // no MPI run while we measure here (and the reverse)
@@ -260,7 +379,15 @@ public final class MainWindow extends JFrame {
 
     /** Called by the MPI tab while an MPI process runs. */
     private void setButtonsForMpi(boolean busy) {
-        runButton.setEnabled(!busy);
+        state.setForeground(busy?MINT:GREEN);
+        state.setBackground(new Color(0x103537));
+        state.setText(busy?"MPI running":"Ready");
+        progress.setValue(0);
+        stopMpi.setVisible(busy);
+        includeMpi.setEnabled(!busy);
+        configure.setEnabled(!busy);
+        mobile.setEnabled(!busy && exportReady);
+                runButton.setEnabled(!busy);
         benchButton.setEnabled(!busy);
         generateButton.setEnabled(!busy);
         progress.setIndeterminate(busy);
@@ -270,7 +397,7 @@ public final class MainWindow extends JFrame {
 
     /** Checks both files before starting; shows a dialog and returns null if invalid. */
     private Path[] validatedInputs() {
-        String pcapText = pcapField.getText().trim();
+        final String pcapText = pcapField.getText().trim();
         String rulesText = rulesField.getText().trim();
         if (pcapText.isEmpty()) {
             showError("Please choose a PCAP file (or press \"Generate sample PCAP...\").");
@@ -280,8 +407,14 @@ public final class MainWindow extends JFrame {
             showError("Please choose a rules file.");
             return null;
         }
-        Path pcap = Path.of(pcapText);
-        Path rules = Path.of(rulesText);
+        Path pcap, rules;
+        try {
+            pcap=Path.of(pcapText);
+            rules=Path.of(rulesText);
+        } catch (java.nio.file.InvalidPathException e) {
+            showError(e.getMessage());
+            return null;
+        }
         try {
             PcapReader.checkFile(pcap); // existence, size, magic number, link type
         } catch (IOException e) {
@@ -307,14 +440,33 @@ public final class MainWindow extends JFrame {
 
     // ------------------------------------------------------------------ inspection
 
+    private void displayAlerts(List<Alert> items) {
+        alerts.search.setText("");
+        alerts.severity.setSelectedIndex(0);
+        alertModel.setAlerts(items);
+        alerts.filter();
+    }
+
     private void startInspection() {
         Path[] in = validatedInputs();
         if (in == null) {
             return;
         }
+        summaryArea.setText("Inspection in progress");
         String mode = (String) modeBox.getSelectedItem();
         int threads = (Integer) threadsSpinner.getValue();
         int ranks = (Integer) ranksSpinner.getValue();
+        boolean cluster=MODE_RANKS.equals(mode);
+        int n=MODE_SEQ.equals(mode)?1:threads;
+        String description=in[0].getFileName()+"   /   "+mode+(cluster?"   /   "+ranks+" ranks":"")+"   /   "+n+(n==1?" thread":" threads")+(cluster?" per worker rank":"");
+        describeInputs();
+        displayedConfig=configKey();
+        context.setVisible(false);
+        context.setText("Last inspection · "+description);
+        var counters=workload.start(in[0].getFileName()+" · "+mode,cluster?ranks:0,n);
+        displayAlerts(List.of());
+        showPage(cluster?2:0);
+        exportReady=false;
         setBusy(true, "Inspecting " + in[0].getFileName() + " ...");
 
         new SwingWorker<String, Void>() {
@@ -330,11 +482,11 @@ public final class MainWindow extends JFrame {
                 Inspector inspector = new Inspector(MatcherFactory.build(rules.getRules()));
                 InspectionEngine engine;
                 if (MODE_SEQ.equals(mode)) {
-                    engine = new SequentialEngine(inspector);
+                    engine = new SequentialEngine(inspector).monitor(counters);
                 } else if (MODE_RANKS.equals(mode)) {
-                    engine = new LocalClusterEngine(rules, ranks, threads, Coordinator.DEFAULT_BATCH);
+                    engine = new LocalClusterEngine(rules, ranks, threads, Coordinator.DEFAULT_BATCH).monitor(counters);
                 } else {
-                    engine = new ThreadedEngine(inspector, threads, ThreadedEngine.DEFAULT_QUEUE_CAPACITY);
+                    engine = new ThreadedEngine(inspector, threads, ThreadedEngine.DEFAULT_QUEUE_CAPACITY).monitor(counters);
                 }
                 result = engine.run(PacketSource.ofFile(in[0]));
                 return summaryText(rules, result);
@@ -344,14 +496,20 @@ public final class MainWindow extends JFrame {
             protected void done() {
                 // Runs on the Swing event thread: safe to update the window.
                 try {
-                    summaryArea.setText(get());
+                    String summary=get();
+                    summaryArea.setText(summary);
                     summaryArea.setCaretPosition(0);
                     alertModel.setAlerts(result.getAlerts());
-                    tabs.setSelectedIndex(0);
+                    exportReady=true;
+                    workload.finish(result.getPacketsPerWorker(),result.getAlerts().size(),result.elapsedMillis());
+                    alerts.filter();
+                    if(summary.contains("Rejected rule lines:")){context.setText("Rejected rules · see Run details");context.setVisible(true); }
                     ReadStats s = result.getReadStats();
                     setBusy(false, String.format(Locale.ROOT, "Done: %d packets, %d alerts, %.0f ms, %,.0f packets/s",
                             s.parsed.get(), result.getAlerts().size(), result.elapsedMillis(), result.packetsPerSecond()));
                 } catch (Exception e) {
+                    summaryArea.setText("Inspection failed. "+messageOf(e));
+                    workload.abort();
                     setBusy(false, "Failed.");
                     showError("Inspection failed:\n" + messageOf(e));
                 }
@@ -375,10 +533,14 @@ public final class MainWindow extends JFrame {
     // ------------------------------------------------------------------ benchmark
 
     private void startBenchmark() {
+        describeInputs();
         Path[] in = validatedInputs();
         if (in == null) {
             return;
         }
+        Path home=includeMpi.isSelected()?mpiPanel.checkHome():null;
+        if(includeMpi.isSelected() && home==null) return;
+        showPage(3);
         int cores = Runtime.getRuntime().availableProcessors();
         Benchmark.Config cfg = new Benchmark.Config();
         cfg.pcap = in[0];
@@ -388,8 +550,7 @@ public final class MainWindow extends JFrame {
         cfg.threadsPerRank = 2;
         cfg.runs = 3; // fewer runs than the CLI so the GUI answers quickly
         setBusy(true, "Benchmark running (this can take a minute) ...");
-        benchModel.setRowCount(0);
-        benchChart.setRows(List.of());
+        int stages=1+cfg.threads.size()+cfg.ranks.size();
 
         new SwingWorker<Benchmark.Report, String>() {
             @Override
@@ -397,8 +558,16 @@ public final class MainWindow extends JFrame {
                 return Benchmark.run(cfg, this::publish);
             }
 
+            private int stage;
             @Override
             protected void process(List<String> lines) {
+                for(String line:lines) if(line.startsWith("Running ")) stage++;
+                if(stage>0) {
+                    progress.setIndeterminate(false);
+                    progress.setMaximum(stages);
+                    progress.setValue(stage-1);
+                    state.setText("Stage "+stage+" / "+stages);
+                }
                 statusLabel.setText(lines.get(lines.size() - 1));
             }
 
@@ -406,23 +575,13 @@ public final class MainWindow extends JFrame {
             protected void done() {
                 try {
                     Benchmark.Report rep = get();
-                    List<BarChart.Bar> bars = new java.util.ArrayList<>();
-                    for (Benchmark.Row r : rep.rows) {
-                        bars.add(new BarChart.Bar(r.config, r.medianMs, r.speedupVsSequential, r.identical));
-                        benchModel.addRow(new Object[]{r.config, r.inspectingThreads,
-                                String.format(Locale.ROOT, "%.1f", r.medianMs),
-                                String.format(Locale.ROOT, "%,.0f", r.packetsPerSecond),
-                                String.format(Locale.ROOT, "%.2fx", r.speedup),
-                                String.format(Locale.ROOT, "%.2f", r.efficiency),
-                                String.format(Locale.ROOT, "%.2fx", r.speedupVsSequential),
-                                r.alerts, r.identical ? "IDENTICAL" : "MISMATCH"});
-                    }
-                    benchChart.setRows(bars);
+                    comparison.local(rep,in[0].getFileName().toString());
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                     Benchmark.printTable(new PrintStream(bytes, true, StandardCharsets.UTF_8), rep);
                     summaryArea.setText(bytes.toString(StandardCharsets.UTF_8));
-                    tabs.setSelectedIndex(1);
+                    progress.setValue(stages);
                     setBusy(false, "Benchmark finished (" + rep.runs + " measured runs per configuration).");
+                    if(home!=null) mpiPanel.benchmark(in,home,rep.runs,comparison::mpi);
                 } catch (Exception e) {
                     setBusy(false, "Benchmark failed.");
                     showError("Benchmark failed:\n" + messageOf(e));
@@ -470,6 +629,7 @@ public final class MainWindow extends JFrame {
                 try {
                     SyntheticPcapGenerator.Summary s = get();
                     pcapField.setText(out.toAbsolutePath().toString());
+                    describeInputs();
                     setBusy(false, "Generated " + out.getFileName() + ": " + s);
                 } catch (Exception e) {
                     setBusy(false, "Generation failed.");
@@ -481,9 +641,32 @@ public final class MainWindow extends JFrame {
 
     // ------------------------------------------------------------------ save
 
+    private void exportMobile(){
+        JFileChooser chooser=new JFileChooser();
+        chooser.setSelectedFile(new File("ParaDPI-report.html"));
+        if(chooser.showSaveDialog(this)!=JFileChooser.APPROVE_OPTION) return;
+        File selected=chooser.getSelectedFile();
+        Path file=Path.of(selected.toString()+(selected.getName().toLowerCase(Locale.ROOT).endsWith(".html")?"":".html"));
+        if(Files.exists(file) && JOptionPane.showConfirmDialog(this,"Replace "+file.getFileName()+"?",
+                "Mobile report",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
+        var snapshot=MobileReport.capture(workload,comparison,alertModel);
+        setBusy(true,"Saving report…");
+        new SwingWorker<Void,Void>(){
+            protected Void doInBackground() throws Exception {snapshot.save(file);return null;}
+            protected void done(){
+                try {get();setBusy(false,"Saved "+file.getFileName()+" · Contains all alerts and flow addresses");}
+                catch(Exception ex){setBusy(false,"Export failed");showError(messageOf(ex));}
+            }
+        }.execute();
+    }
+
     private void saveAlerts() {
-        if (alertModel.getAlerts().isEmpty()) {
-            showError("There are no alerts to save. Run an inspection first.");
+        alerts.filter();
+        java.util.List<com.paradpi.model.Alert> visible=new java.util.ArrayList<>();
+        for(int i=0;i<alerts.table.getRowCount();i++)
+            visible.add(alertModel.getAlerts().get(alerts.table.convertRowIndexToModel(i)));
+        if (visible.isEmpty()) {
+            showError("No visible alerts. Run an inspection or adjust your filters.");
             return;
         }
         JFileChooser fc = new JFileChooser(new File(".").getAbsoluteFile());
@@ -492,8 +675,8 @@ public final class MainWindow extends JFrame {
             return;
         }
         try {
-            Reports.writeAlertsCsv(fc.getSelectedFile().toPath(), alertModel.getAlerts());
-            statusLabel.setText("Saved " + alertModel.getAlerts().size() + " alerts to " + fc.getSelectedFile().getName());
+            Reports.writeAlertsCsv(fc.getSelectedFile().toPath(), visible);
+            statusLabel.setText("Saved " + visible.size() + " alerts to " + fc.getSelectedFile().getName());
         } catch (IOException e) {
             showError("Could not save the file:\n" + e.getMessage());
         }
