@@ -47,3 +47,51 @@ public final class Reports {
             for (int i = 0; i < perWorker.length; i++) {
                 sb.append(i == 0 ? "" : ", ").append(perWorker[i]);
             }
+            out.println("Packets per worker: " + sb);
+        }
+        List<Alert> alerts = result.getAlerts();
+        // maxAlerts 0 means "do not list alerts here" (the GUI shows them in its table).
+        if (!alerts.isEmpty() && maxAlerts > 0) {
+            out.println("------------------------------------------------");
+            int n = Math.min(maxAlerts, alerts.size());
+            for (int i = 0; i < n; i++) {
+                out.println(alerts.get(i));
+            }
+            if (alerts.size() > n) {
+                out.println("... and " + (alerts.size() - n) + " more (use --csv to save all)");
+            }
+        }
+        out.println("================================================");
+    }
+
+    /**
+     * Writes all alerts to a CSV file with a header row.
+     * Columns: packet_index,time_utc,src_ip,src_port,dst_ip,dst_port,protocol,rule_id,severity,description
+     */
+    public static void writeAlertsCsv(Path file, List<Alert> alerts) throws IOException {
+        if (file.toAbsolutePath().getParent() != null) {
+            Files.createDirectories(file.toAbsolutePath().getParent());
+        }
+        try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            w.write("packet_index,time_utc,src_ip,src_port,dst_ip,dst_port,protocol,rule_id,severity,description\n");
+            for (Alert a : alerts) {
+                w.write(a.getPacketIndex() + "," + a.formattedTime() + ","
+                        + FlowKey.ipToString(a.getFlow().getSrcIp()) + "," + a.getFlow().getSrcPort() + ","
+                        + FlowKey.ipToString(a.getFlow().getDstIp()) + "," + a.getFlow().getDstPort() + ","
+                        + a.getFlow().protocolName() + "," + a.getRule().getId() + ","
+                        + a.getRule().getSeverity() + "," + csv(a.getRule().getDescription()) + "\n");
+            }
+        }
+    }
+
+    /**
+     * Quotes a CSV field if needed: fields with a comma, quote or newline are wrapped in
+     * double quotes, and quotes inside are doubled (RFC 4180).
+     */
+    public static String csv(String field) {
+        if (field.contains(",") || field.contains("\"") || field.contains("\n") || field.contains("\r")) {
+            return "\"" + field.replace("\"", "\"\"") + "\"";
+        }
+        return field;
+    }
+}
