@@ -47,6 +47,14 @@ public final class LocalClusterEngine implements InspectionEngine {
         this.batchSize = batchSize;
     }
 
+    private java.util.concurrent.atomic.AtomicLongArray progress;
+
+    /** Optional counters for one interactive inspection. Configure before starting. */
+    public LocalClusterEngine monitor(java.util.concurrent.atomic.AtomicLongArray counters) {
+        this.progress = counters;
+        return this;
+    }
+
     @Override
     public EngineResult run(PacketSource source) throws IOException, InterruptedException {
         List<Transport> world = LocalTransport.createWorld(ranks);
@@ -66,7 +74,7 @@ public final class LocalClusterEngine implements InspectionEngine {
             th.start();
         }
         try {
-            EngineResult result = Coordinator.run(world.get(0), source, rules, threadsPerRank, batchSize);
+            EngineResult result = Coordinator.run(world.get(0), source, rules, threadsPerRank, batchSize, progress);
             for (Thread th : threads) {
                 th.join();
             }

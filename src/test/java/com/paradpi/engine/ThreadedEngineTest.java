@@ -47,6 +47,28 @@ class ThreadedEngineTest {
     }
 
     @Test
+    void interactiveCountersAgreeWithFinalResults() throws Exception {
+        RuleSet rules = RuleLoader.loadFile(Path.of("rules", "default.rules"));
+        for (int ranks : new int[]{0, 1, 4}) {
+            int n = ranks > 1 ? ranks-1 : 4;
+            var progress = new java.util.concurrent.atomic.AtomicLongArray(n);
+            InspectionEngine engine = ranks==0
+                    ? new ThreadedEngine(inspector, n, 256).monitor(progress)
+                    : new com.paradpi.dist.LocalClusterEngine(rules, ranks, 4, 85).monitor(progress);
+            EngineResult result = engine.run(PacketSource.ofFile(capture));
+            assertEquals(baseline.getAlerts(), result.getAlerts());
+            for (int i=0; i<n; i++) assertEquals(result.getPacketsPerWorker()[i], progress.get(i));
+        }
+    }
+
+    @Test
+    void sequentialCounterMatchesBaseline() throws Exception {
+        var progress = new java.util.concurrent.atomic.AtomicLongArray(1);
+        new SequentialEngine(inspector).monitor(progress).run(PacketSource.ofFile(capture));
+        assertEquals(baseline.getPacketsInspected(), progress.get(0));
+    }
+
+    @Test
     void baselineFindsAlerts() {
         assertTrue(baseline.getAlerts().size() > 500, "synthetic traffic should trigger many alerts");
         assertEquals(baseline.getReadStats().parsed.get(), baseline.getPacketsInspected());

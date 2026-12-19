@@ -14,7 +14,7 @@ import java.util.List;
  */
 final class AlertTableModel extends AbstractTableModel {
 
-    private static final String[] COLUMNS = {"Packet #", "Time (UTC)", "Flow", "Rule ID", "Severity", "Description"};
+    private static final String[] COLUMNS = {"Frame", "Time (UTC)", "Flow", "Rule ID", "Severity", "Description"};
     private static final Class<?>[] TYPES = {Long.class, String.class, String.class, Integer.class, Severity.class, String.class};
 
     private List<Alert> alerts = new ArrayList<>();
@@ -53,7 +53,7 @@ final class AlertTableModel extends AbstractTableModel {
     public Object getValueAt(int row, int column) {
         Alert a = alerts.get(row);
         switch (column) {
-            case 0: return a.getPacketIndex();
+            case 0: return a.getPacketIndex()+1;
             case 1: return a.formattedTime();
             case 2: return a.getFlow().toString();
             case 3: return a.getRule().getId();

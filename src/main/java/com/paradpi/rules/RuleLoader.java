@@ -152,6 +152,14 @@ public final class RuleLoader {
         if (s.isEmpty()) {
             throw new RuleValidationException(line, "pattern must not be empty");
         }
+        if(s.startsWith("@") && s.contains("=")){
+            int split=s.indexOf('=');
+            String field=s.substring(1,split);
+            if(!java.util.Set.of("http.uri","http.raw_uri","http.host","http.headers","http.method",
+                    "http.status","http.user_agent","dns.name","dns.type","dns.kind","tls.sni","tls.offered",
+                    "tls.legacy_version","tls.record").contains(field) || split==s.length()-1)
+                throw new RuleValidationException(line,"invalid application field or empty value");
+        }
         if (s.length() > MAX_PATTERN_LENGTH) {
             throw new RuleValidationException(line,
                     "pattern is longer than " + MAX_PATTERN_LENGTH + " characters (" + s.length() + ")");

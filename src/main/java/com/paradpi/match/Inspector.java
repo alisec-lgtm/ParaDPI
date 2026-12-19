@@ -59,14 +59,31 @@ public final class Inspector {
         }
         String text = new String(payload, StandardCharsets.ISO_8859_1);
 
-        // A Set removes duplicates: the same rule can be hit many times in one payload.
-        Set<Rule> matchedRules = new HashSet<>();
-        collect(matcher.caseSensitiveTrie, text, matcher.caseSensitiveRules, packet, matchedRules);
-        if (matcher.caseInsensitiveTrie != null) {
-            String lower = MatcherFactory.asciiLower(text);
-            collect(matcher.caseInsensitiveTrie, lower, matcher.caseInsensitiveRules, packet, matchedRules);
-        }
+        return match(packet,text,new TcpStreams.Window(payload,"Packet"),Protocols.parse(packet.getFlow(),payload,text));
+    }
 
+    List<Alert> match(Packet packet,String text,TcpStreams.Window window,List<Protocols.Message> messages){
+        Set<Rule> matchedRules=new HashSet<>();
+        scan(text,packet,window,matchedRules);
+        for(var m:messages){
+            if(!window.fresh(m.from(),m.until()))continue;
+            // The normalized URI and dotted DNS name may not exist literally on the wire.
+            String uri=m.fields().get("http.uri");
+            if(uri!=null && m.fields().containsKey("http.raw_uri"))scan(uri,packet,null,matchedRules);
+            String name=m.fields().get("dns.name");
+            if(name!=null)scan(name,packet,null,matchedRules);
+            for(Rule rule:matcher.fields){
+                if(!rule.headerMatches(packet.getFlow()))continue;
+                String pattern=rule.getPattern();
+                int eq=pattern.indexOf('=');
+                String value=m.fields().get(pattern.substring(1,eq));
+                if(value==null)continue;
+                String needle=pattern.substring(eq+1);
+                if(rule.isCaseSensitive()?value.contains(needle):
+                        MatcherFactory.asciiLower(value).contains(MatcherFactory.asciiLower(needle)))
+                    matchedRules.add(rule);
+            }
+        }
         if (matchedRules.isEmpty()) {
             return List.of();
         }
@@ -78,14 +95,21 @@ public final class Inspector {
         return alerts;
     }
 
+    private void scan(String text,Packet p,TcpStreams.Window window,Set<Rule> hits){
+        collect(matcher.caseSensitiveTrie,text,matcher.caseSensitiveRules,p,hits,window);
+        if(matcher.caseInsensitiveTrie!=null)
+            collect(matcher.caseInsensitiveTrie,MatcherFactory.asciiLower(text),matcher.caseInsensitiveRules,p,hits,window);
+    }
+
     /** Runs one automaton over the text and adds every rule whose header also matches. */
     private static void collect(Trie trie, String text, Map<String, List<Rule>> rulesByPattern,
-                                Packet packet, Set<Rule> out) {
+                                Packet packet, Set<Rule> out,TcpStreams.Window window) {
         if (trie == null) {
             return;
         }
         Collection<Emit> emits = trie.parseText(text);
         for (Emit emit : emits) {
+            if(window!=null && !window.fresh(emit.getStart(),emit.getEnd()+1))continue;
             List<Rule> rules = rulesByPattern.get(emit.getKeyword());
             if (rules == null) {
                 continue;

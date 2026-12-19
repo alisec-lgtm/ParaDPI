@@ -25,15 +25,25 @@ public final class SequentialEngine implements InspectionEngine {
         this.inspector = inspector;
     }
 
+    private java.util.concurrent.atomic.AtomicLongArray progress;
+
+    /** Optional counters for one interactive inspection. Configure before starting. */
+    public SequentialEngine monitor(java.util.concurrent.atomic.AtomicLongArray counters) {
+        this.progress = counters;
+        return this;
+    }
+
     @Override
     public EngineResult run(PacketSource source) throws IOException, InterruptedException {
         long start = System.nanoTime();
         List<Alert> alerts = new ArrayList<>();
         long[] inspected = {0};
+        var session=new com.paradpi.match.Session(inspector);
 
         ReadStats stats = source.readAll(packet -> {
-            alerts.addAll(inspector.inspect(packet));
+            alerts.addAll(session.inspect(packet).alerts());
             inspected[0]++;
+            if (progress != null) progress.set(0, inspected[0]);
         });
 
         alerts.sort(Alert.ORDER);

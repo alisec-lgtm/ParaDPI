@@ -95,6 +95,14 @@ public final class ThreadedEngine implements InspectionEngine {
     }
 
     /** Runs the whole pipeline: start workers, read and dispatch all packets, finish. */
+    private java.util.concurrent.atomic.AtomicLongArray progress;
+
+    /** Optional counters for one interactive inspection. Configure before starting. */
+    public ThreadedEngine monitor(java.util.concurrent.atomic.AtomicLongArray counters) {
+        this.progress = counters;
+        return this;
+    }
+
     @Override
     public EngineResult run(PacketSource source) throws IOException, InterruptedException {
         start();
@@ -121,7 +129,7 @@ public final class ThreadedEngine implements InspectionEngine {
         for (int i = 0; i < threads; i++) {
             BlockingQueue<Packet> q = new ArrayBlockingQueue<>(queueCapacity);
             queues.add(q);
-            futures.add(pool.submit(new WorkerTask(i, q, inspector, collector, inspected, failure)));
+            futures.add(pool.submit(new WorkerTask(i, q, inspector, collector, inspected, failure, progress)));
         }
     }
 

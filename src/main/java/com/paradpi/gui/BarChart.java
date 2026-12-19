@@ -35,14 +35,14 @@ final class BarChart extends JPanel {
         }
     }
 
-    private static final Color BAR = new Color(0x2A, 0x6F, 0xB0);
+    private static final Color BAR = Theme.MINT;
     private static final Color BAD = new Color(0xC0, 0x39, 0x2B);
-    private static final Color GRID = new Color(0xDD, 0xDD, 0xDD);
+    private static final Color GRID = Theme.EDGE;
 
     private List<Bar> bars = new ArrayList<>();
 
     BarChart() {
-        setBackground(Color.WHITE);
+        setBackground(Theme.CARD);
         setPreferredSize(new Dimension(420, 220));
     }
 
@@ -62,12 +62,12 @@ final class BarChart extends JPanel {
         int h = getHeight();
         FontMetrics fm = g.getFontMetrics();
 
-        g.setColor(Color.DARK_GRAY);
+        g.setColor(Theme.TEXT);
         g.setFont(g.getFont().deriveFont(Font.BOLD));
         g.drawString("Median time per configuration (ms, lower is faster)", 10, 18);
         g.setFont(g.getFont().deriveFont(Font.PLAIN));
         if (bars.isEmpty()) {
-            g.setColor(Color.GRAY);
+            g.setColor(Theme.SOFT);
             g.drawString("No results yet - run a benchmark.", 10, 45);
             g.dispose();
             return;
@@ -93,7 +93,7 @@ final class BarChart extends JPanel {
             int y = bottom - (int) Math.round((bottom - top) * i / 4.0);
             g.setColor(GRID);
             g.drawLine(left, y, right, y);
-            g.setColor(Color.GRAY);
+            g.setColor(Theme.SOFT);
             String t = String.format(Locale.ROOT, "%.0f", max * i / 4.0);
             g.drawString(t, left - 6 - fm.stringWidth(t), y + fm.getAscent() / 2 - 1);
         }
@@ -108,7 +108,7 @@ final class BarChart extends JPanel {
             g.setColor(b.correct ? BAR : BAD);
             g.fillRect(x, bottom - barHeight, barWidth, barHeight);
 
-            g.setColor(Color.DARK_GRAY);
+            g.setColor(Theme.TEXT);
             String time = String.format(Locale.ROOT, "%.0f ms", b.medianMs);
             String speed = String.format(Locale.ROOT, "%.2fx", b.speedup);
             int cx = x + barWidth / 2;
@@ -117,7 +117,7 @@ final class BarChart extends JPanel {
             String label = fit(b.label, (int) slot - 4, fm);
             g.drawString(label, cx - fm.stringWidth(label) / 2, bottom + fm.getAscent() + 4);
         }
-        g.setColor(Color.GRAY);
+        g.setColor(Theme.SOFT);
         g.drawLine(left, bottom, right, bottom);
         String note = "number on bar = speedup vs sequential; red bar = alerts differ from baseline";
         g.drawString(fit(note, w - 20, fm), 10, 34);

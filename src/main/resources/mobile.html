@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ParaDPI · Inspection report</title>
+<style>
+:root{color-scheme:dark;--bg:#080f1c;--panel:#101e30;--line:#2b4059;--text:#eff6ff;--soft:#b4c7dc;--cyan:#42dcf5;--blue:#83adff;--violet:#c1a3ff;--amber:#ffbf74}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header{max-width:1180px;margin:auto;padding:0 4%}header,.brand,.title,.tools,footer,.label{display:flex;align-items:center;gap:10px}
+header,footer,.label,.title{justify-content:space-between}
+header{padding-block:18px;border-bottom:1px solid var(--line)}
+.brand{font-size:21px;letter-spacing:-.7px;font-weight:750}svg{color:var(--cyan);width:30px;height:32px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.04em;line-height:1.25;margin:23px 0 6px}
+h2{font-size:18px;letter-spacing:-.02em}
+p,small,.label,footer,header span{font-size:13px;color:var(--soft)}
+#source,#origin,.flow,strong{overflow-wrap:anywhere}
+.stats,.charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}
+.charts{grid-template-columns:repeat(2,minmax(0,1fr))}
+section,.kpi{background:var(--panel);padding:19px;border:1px solid var(--line);border-radius:16px;min-width:0}
+.kpi b{display:block;font-size:clamp(22px,3.2vw,31px);letter-spacing:-.03em;color:var(--cyan);margin-top:6px;overflow-wrap:anywhere}
+.kpi:nth-child(2) b{color:var(--blue)}.kpi:nth-child(3) b{color:var(--amber)}.kpi:nth-child(4) b{color:var(--violet)}
+.bars{margin:16px 0;max-height:295px;overflow-y:auto;padding-right:4px}.bar{margin-bottom:12px}.track{background:#21364e;height:8px;margin-top:6px;border-radius:6px;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#1862c1,var(--cyan));border-radius:6px}
+.label b{color:var(--text)}.title{flex-wrap:wrap}select,input,button{font:inherit;font-size:16px;border-radius:9px;border:1px solid #55728e;color:var(--text);background:#0c1728;min-height:44px;padding:8px 11px;min-width:0;max-width:100%}
+button:disabled{opacity:.45}button:enabled,select{cursor:pointer}button:enabled:hover{border-color:var(--cyan)}:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.tools{margin:16px 0;flex-wrap:wrap}input{flex:1 1 210px}.tools select{flex:0 1 auto}
+article{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:86px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+strong{font-weight:600}article small{display:block;margin-top:4px}.flow{font:13px/1.6 Consolas,monospace;color:#d1e4fb}
+.tag{display:inline-block;justify-self:start;padding:4px 9px;border-radius:7px;background:#183550;color:#96caff;font-weight:700;font-size:12px}
+.HIGH{background:#402131;color:#ffaaa8}.MEDIUM{background:#3b2e21;color:var(--amber)}
+footer{border-top:1px solid var(--line);padding-top:15px;margin-top:5px}main>p:last-child{padding:20px 0 40px}
+@media(max-width:820px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.charts{grid-template-columns:1fr}.stats,.charts{gap:11px;margin:12px 0}article{grid-template-columns:78px minmax(0,1fr);gap:6px}article div:last-child{grid-column:2}}
+@media(max-width:510px){section,.kpi{padding:13px}.kpi small{font-size:12px}.tools select,.tools input{width:100%}article{grid-template-columns:1fr}article div:last-child{grid-column:1}footer{gap:4px}button{font-size:14px;padding:7px}header span{font-size:12px}.label{font-size:12px}}
+#load,#chart{max-height:none;overflow:visible}
+</style></head>
+<body><header><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 5 12 1 22 5 21 13 18 18 12 23 6 18 3 13Z"/><path d="M5 11H9L11 7L14 15L16 11H19" stroke="#080f1c" stroke-width="2" fill="none"/></svg>ParaDPI</div><span>Offline report</span></header>
+<main><h1>Inspection overview</h1><p id="source"></p>
+<div class="stats" id="stats"></div>
+<div class="charts">
+<section><h2 id="workers">Worker load</h2><div class="bars" id="load"></div><p id="balance"></p></section>
+<section><div class="title"><h2>Benchmarks</h2><select id="metric" aria-label="Metric"><option>Speedup</option><option>Median time</option><option>Packets / sec</option></select></div>
+<div class="bars" id="chart"></div><p id="origin"></p></section></div>
+<section id="alerts"><div class="title"><h2>Inspection alerts</h2><small id="total" aria-live="polite"></small></div>
+<div class="tools"><input id="q" type="search" placeholder="Search IP, packet or rule" aria-label="Search alerts"><select id="level" aria-label="Severity"><option value="">All severities</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></div>
+<div id="list"></div><footer><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></footer></section>
+<p>Snapshot from ParaDPI · Parallel deep packet inspection. Data stays in this file.</p></main>
+<script>
+'use strict';
+const [meta,counts,bench,alerts]=REPORT_DATA;
+const [source,unit,elapsed,rate,origin]=meta;
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n).toLocaleString('en-US');
+function node(parent,tag,text,cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n}
+$('source').textContent=source;
+const sum=counts.reduce((x,y)=>x+y,0),peak=Math.max(0,...counts);
+for(const [name,value] of [['Packets inspected',fmt(sum)],['Packets / sec',rate],['Alerts',fmt(alerts.length)],['Elapsed (s)',elapsed]]){
+ const k=node($('stats'),'div','','kpi');node(k,'small',name);node(k,'b',value)
+}
+function bar(parent,name,value,fraction,color){
+ const row=node(parent,'div','','bar'),label=node(row,'div','','label');
+ node(label,'span',name);node(label,'b',value);
+ const fill=node(node(row,'div','','track'),'div','','fill');
+ fill.style.width=(fraction*100||0)+'%';if(color)fill.style.background=color;
+}
+$('workers').textContent=unit+' load';
+counts.forEach((v,i)=>bar($('load'),unit+' '+(i+1),fmt(v)+' packets',v/peak,unit==='Rank'?'var(--violet)':''));
+$('balance').textContent=peak?'Load balance '+(100*sum/counts.length/peak).toFixed(1)+'% · Mean divided by peak':'No traffic';
+function plot(){
+ const m=$('metric').selectedIndex,values=bench.map(r=>[Number(r[1])>0?bench[0][1]/r[1]:0,+r[1],+r[2]][m]);
+ const max=Math.max(0,...values);$('chart').replaceChildren();
+ bench.forEach(([name,ms,rate,ok],i)=>bar($('chart'),name+(ok==='true'?'':' · Mismatch'),[values[i].toFixed(2)+'×',fmt(ms)+' ms',fmt(rate)][m],values[i]/max,ok!=='true'?'#ff8988':name.startsWith('MPI')?'var(--violet)':name.startsWith('Sim')?'var(--blue)':name==='Sequential'?'var(--soft)':''));
+ $('origin').textContent=origin+(m===0?' · Relative to sequential':'');
+}
+$('metric').onchange=plot;plot();
+let matches=alerts,index=0;
+function render(){
+ const pages=Math.max(1,Math.ceil(matches.length/12));$('list').replaceChildren();
+ $('total').textContent=fmt(matches.length)+' of '+fmt(alerts.length);
+ for(const [packet,time,flow,id,level,desc] of matches.slice(index*12,index*12+12)){
+  const a=node($('list'),'article','');node(a,'span',level,'tag '+level);
+  const text=node(a,'div','');node(text,'strong',desc);node(text,'small','Packet '+packet+' · Rule '+id);
+  const route=node(a,'div','');node(route,'div',flow,'flow');node(route,'small',time+' UTC');
+ }
+ if(!matches.length)node($('list'),'p','No matching alerts.');
+ $('page').textContent=(index+1)+' / '+pages;$('prev').disabled=index===0;$('next').disabled=index+1>=pages;
+}
+function filter(){const key=$('q').value.trim().toLowerCase(),l=$('level').value;
+ matches=alerts.filter(row=>(!l||row[4]===l)&&(!key||row.some(s=>s.toLowerCase().includes(key))));index=0;render()}
+$('q').oninput=filter;$('level').onchange=filter;
+function move(delta){index+=delta;render();$('alerts').scrollIntoView()}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);render();
+</script></body></html>

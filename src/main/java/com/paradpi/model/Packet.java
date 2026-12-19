@@ -20,6 +20,10 @@ public final class Packet {
     private final long timestampMicros;
     private final FlowKey flow;
     private final byte[] payload;
+    private final long sequence;
+    private final int flags;
+    public long sequence(){return sequence;}
+    public int flags(){return flags;}
 
     /**
      * @param index           position of the packet in the capture file (0, 1, 2, ...).
@@ -29,6 +33,12 @@ public final class Packet {
      * @param payload         application payload bytes (may be empty, never null)
      */
     public Packet(long index, long timestampMicros, FlowKey flow, byte[] payload) {
+        this(index,timestampMicros,flow,payload,-1,0);
+    }
+
+    public Packet(long index,long timestampMicros,FlowKey flow,byte[] payload,long sequence,int flags){
+        this.sequence=sequence;
+        this.flags=flags;
         this.index = index;
         this.timestampMicros = timestampMicros;
         this.flow = flow;

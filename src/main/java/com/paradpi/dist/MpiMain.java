@@ -152,7 +152,30 @@ public final class MpiMain {
     private static void runOnce(MpiTransport mpi, Path pcap, RuleSet rules, int threads, int batch,
                                 String csv, int show) throws Exception {
         System.out.println("MPI world size " + mpi.size() + ", inspecting " + pcap + " ...");
-        EngineResult result = Coordinator.run(mpi, PacketSource.ofFile(pcap), rules, threads, batch);
+        boolean live = "1".equals(System.getenv("PARADPI_GUI"));
+        var counts = live ? new java.util.concurrent.atomic.AtomicLongArray(
+                mpi.size()==1 ? threads : mpi.size()-1) : null;
+        java.util.Timer timer = null;
+        if (live) {
+            timer = new java.util.Timer(true);
+            timer.schedule(new java.util.TimerTask() {
+                public void run() { System.out.println("@load " + counts); }
+            }, 0, 120);
+        }
+        EngineResult result;
+        try {
+            result = Coordinator.run(mpi, PacketSource.ofFile(pcap), rules, threads, batch, counts);
+        } finally {
+            if (timer != null) timer.cancel();
+        }
+        String file=System.getenv("PARADPI_RESULT");
+        if (live && file!=null) {
+            Files.write(Path.of(file), Wire.encodeResult(new Wire.Result(result.getPacketsInspected(),
+                    result.getElapsedNanos(),result.getPacketsPerWorker(),result.getAlerts())),
+                    java.nio.file.StandardOpenOption.WRITE);
+        }
+        if (live) System.out.println("@done "+result.getAlerts().size()+" "+result.elapsedMillis()
+                +" "+Arrays.toString(result.getPacketsPerWorker()));
         Reports.printSummary(System.out, rules, result, show);
         if (csv != null) {
             Reports.writeAlertsCsv(Path.of(csv), result.getAlerts());

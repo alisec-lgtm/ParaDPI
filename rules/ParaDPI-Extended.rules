@@ -1,0 +1,308 @@
+# ParaDPI Extended 1.0  /  Native V3 inspection profile
+# 216 active rules. This is a local, hand-written review profile, not a threat feed.
+# Standalone file. Select this instead of default.rules. Do not concatenate the two.
+# Format: id|transport|destination port|literal or @field=value|case sensitive|severity|description
+# A match is evidence to review, never a verdict. No network lookups or automatic blocking.
+# HIGH   Prioritize review of a distinctive artifact or probable sensitive-data exposure.
+# MEDIUM Check the flow, endpoint role and surrounding frames before drawing conclusions.
+# LOW    Inventory or policy hint. Legitimate applications and authorized tests can match.
+#
+# Operator notes
+# - Inspect the full frame in Packet explorer. An alert can belong to the segment that
+#   completed a reassembled match. Several different rules can describe one event.
+# - A port is the DESTINATION port. ANY does not enforce the client/server direction.
+# - The case flag is ASCII only. There is no regex, word boundary, negation, rate or AND.
+# - Field values are substring tests too. Confirm actual host, field and query type.
+# - Plain literals also scan the once-decoded HTTP target and dotted DNS question name.
+# - Headers and URLs can carry secrets. Keep original captures and exports private.
+# - An encrypted session normally hides application data. No rule here decrypts TLS.
+# - To tune, comment out a line with #. Preserve IDs when changing severity.
+# - Use native V3 with classic Ethernet PCAP. No IPv6 inspection or IP defragmentation.
+#
+# 11000  Web request paths
+# Common sensitive files, repository data and management endpoints. Path presence
+# alone does not establish that access succeeded. Inspect the corresponding response.
+11001|TCP|ANY|@http.uri=/.git/config|false|MEDIUM|Web - Git configuration requested
+11002|TCP|ANY|@http.uri=/.git/HEAD|true|MEDIUM|Web - Git HEAD reference requested
+11003|TCP|ANY|@http.uri=/.git/index|false|MEDIUM|Web - Git repository index requested
+11004|TCP|ANY|@http.uri=/.svn/entries|false|MEDIUM|Web - Subversion entries requested
+11005|TCP|ANY|@http.uri=/.svn/wc.db|false|MEDIUM|Web - Subversion working copy database requested
+11006|TCP|ANY|@http.uri=/.hg/store/|false|MEDIUM|Web - Mercurial repository storage requested
+11007|TCP|ANY|@http.uri=/.aws/credentials|false|HIGH|Web - AWS credentials file path requested
+11008|TCP|ANY|@http.uri=/.kube/config|false|HIGH|Web - Kubernetes client configuration requested
+11009|TCP|ANY|@http.uri=/.docker/config.json|false|HIGH|Web - Docker client configuration requested
+11010|TCP|ANY|@http.uri=/.ssh/id_rsa|true|MEDIUM|Web - SSH RSA key path requested; check for public key suffix
+11011|TCP|ANY|@http.uri=/.ssh/id_ed25519|true|MEDIUM|Web - SSH Ed25519 key path requested; verify suffix
+11012|TCP|ANY|@http.uri=/.ssh/authorized_keys|true|MEDIUM|Web - SSH authorized keys file requested
+11013|TCP|ANY|@http.uri=/.htpasswd|false|HIGH|Web - HTTP password file path requested
+11014|TCP|ANY|@http.uri=/.bash_history|true|MEDIUM|Web - Shell history path requested
+11015|TCP|ANY|@http.uri=/etc/shadow|true|HIGH|Web - Unix password database path in request
+11016|TCP|ANY|@http.uri=/etc/passwd|true|MEDIUM|Web - Unix account file path in request
+11017|TCP|ANY|@http.uri=/proc/self/environ|true|HIGH|Web - Process environment requested
+11018|TCP|ANY|@http.uri=/proc/self/cmdline|true|MEDIUM|Web - Process command line requested
+11019|TCP|ANY|@http.uri=/windows/win.ini|false|MEDIUM|Web - Windows INI path in request
+11020|TCP|ANY|@http.uri=/windows/system32/config/sam|false|HIGH|Web - Windows account database path in request
+11021|TCP|ANY|@http.uri=/WEB-INF/web.xml|false|MEDIUM|Web - Java application descriptor requested
+11022|TCP|ANY|@http.uri=/wp-config.php.bak|false|HIGH|Web - WordPress configuration backup requested
+11023|TCP|ANY|@http.uri=/wp-config.php~|false|HIGH|Web - WordPress editor backup requested
+11024|TCP|ANY|@http.uri=/wp-admin/install.php|false|LOW|Web - WordPress setup endpoint requested
+11025|TCP|ANY|@http.uri=/server-status|false|LOW|Web - Server status page requested
+11026|TCP|ANY|@http.uri=/phpinfo.php|false|LOW|Web - PHP configuration page requested
+11027|TCP|ANY|@http.uri=/actuator/heapdump|false|HIGH|Web - Application heap dump requested
+11028|TCP|ANY|@http.uri=/actuator/env|false|MEDIUM|Web - Application environment endpoint requested
+11029|TCP|ANY|@http.uri=/actuator/configprops|false|MEDIUM|Web - Application configuration properties requested
+11030|TCP|ANY|@http.uri=/debug/pprof/heap|true|MEDIUM|Web - Runtime heap profile requested
+11031|TCP|ANY|@http.uri=/manager/html|false|LOW|Web - Application manager interface requested
+11032|TCP|ANY|@http.uri=/containers/json|false|LOW|Web - Container inventory requested
+11033|TCP|ANY|@http.uri=/var/run/secrets/kubernetes.io/|true|HIGH|Web - Kubernetes service account path in request
+11034|TCP|ANY|@http.uri=/latest/meta-data/iam/|false|MEDIUM|Web - Instance identity metadata path in request
+11035|TCP|ANY|@http.host=169.254.169.254|true|LOW|Web - Link-local metadata host; verify expected workload
+11036|TCP|ANY|@http.host=metadata.google.internal|false|LOW|Web - Cloud metadata hostname; verify expected workload
+11037|TCP|ANY|@http.uri=/.env.local|false|MEDIUM|Web - Local environment settings requested
+11038|TCP|ANY|@http.uri=/.env.production|false|MEDIUM|Web - Production environment settings requested
+11039|TCP|ANY|@http.uri=/.env.backup|false|MEDIUM|Web - Environment backup requested
+11040|TCP|ANY|@http.uri=/.env.bak|false|MEDIUM|Web - Environment backup extension requested
+11041|TCP|ANY|GET /.env HTTP/1.|true|MEDIUM|Web - Plain HTTP GET for root environment file
+11042|TCP|ANY|@http.uri=/backup.sql|false|MEDIUM|Web - Database backup path requested
+
+# 12000  Request anomalies
+# URI-only tests avoid matching scripts in ordinary HTML responses. The engine
+# percent-decodes the URI once. A plus is not automatically treated as a space.
+12001|TCP|ANY|@http.uri=../../|true|MEDIUM|Web - Repeated parent directory components in request
+12002|TCP|ANY|@http.uri=..\..\|true|MEDIUM|Web - Repeated Windows parent directory components
+12003|TCP|ANY|@http.uri=<script|false|MEDIUM|Web - Script tag in request target; check for reflected input
+12004|TCP|ANY|@http.uri=javascript:|false|MEDIUM|Web - Script URI scheme in request target
+12005|TCP|ANY|@http.uri=union select|false|MEDIUM|Web - SQL union expression in request target
+12006|TCP|ANY|@http.uri=union+select|false|MEDIUM|Web - Form-encoded SQL union expression in request target
+12007|TCP|ANY|@http.uri=information_schema.tables|false|MEDIUM|Web - Database catalog reference in request
+12008|TCP|ANY|@http.uri=drop table|false|MEDIUM|Web - SQL table removal phrase in request
+12009|TCP|ANY|@http.uri=php://filter|false|HIGH|Web - PHP filter stream reference in request
+12010|TCP|ANY|@http.uri=file:///|false|MEDIUM|Web - Local file URI in request target
+12011|TCP|ANY|@http.uri=/bin/sh|true|MEDIUM|Web - Unix shell path in request target
+12012|TCP|ANY|@http.uri=/bin/bash|true|MEDIUM|Web - Bash path in request target
+12013|TCP|ANY|@http.uri=cmd.exe|false|MEDIUM|Web - Command interpreter name in request target
+12014|TCP|ANY|@http.uri=powershell.exe|false|MEDIUM|Web - PowerShell executable in request target
+12015|TCP|ANY|@http.method=TRACE|true|LOW|Web - HTTP TRACE method; verify diagnostics policy
+12016|TCP|ANY|@http.headers=X-Original-URL:|false|LOW|Web - Original URL override header; verify proxy trust
+12017|TCP|ANY|@http.headers=X-Rewrite-URL:|false|LOW|Web - URL rewrite header; verify proxy trust
+12018|TCP|ANY|@http.headers=X-HTTP-Method-Override:|false|LOW|Web - HTTP method override; may be normal API behavior
+12019|TCP|ANY|@http.headers=Proxy-Connection:|false|LOW|Web - Legacy proxy header; review proxy configuration
+12020|TCP|ANY|@http.raw_uri=%00|false|MEDIUM|Web - Encoded null byte in request target
+
+# 13000  Tool identification
+# Only an advertised user agent. Tools may be authorized and the string is spoofable.
+13001|TCP|ANY|@http.user_agent=sqlmap|false|MEDIUM|Tool - SQLMap user agent
+13002|TCP|ANY|@http.user_agent=Nikto|false|MEDIUM|Tool - Nikto user agent
+13003|TCP|ANY|@http.user_agent=Nmap Scripting Engine|false|LOW|Tool - Nmap scripting user agent
+13004|TCP|ANY|@http.user_agent=Nessus|false|LOW|Tool - Nessus user agent
+13005|TCP|ANY|@http.user_agent=OpenVAS|false|LOW|Tool - OpenVAS user agent
+13006|TCP|ANY|@http.user_agent=WPScan|false|LOW|Tool - WordPress scanner user agent
+13007|TCP|ANY|@http.user_agent=gobuster|false|LOW|Tool - Gobuster user agent
+13008|TCP|ANY|@http.user_agent=feroxbuster|false|LOW|Tool - Feroxbuster user agent
+13009|TCP|ANY|@http.user_agent=dirsearch|false|LOW|Tool - Dirsearch user agent
+13010|TCP|ANY|@http.user_agent=masscan|false|LOW|Tool - Masscan user agent
+13011|TCP|ANY|@http.user_agent=zgrab|false|LOW|Tool - ZGrab user agent
+13012|TCP|ANY|@http.user_agent=Acunetix|false|LOW|Tool - Acunetix user agent
+13013|TCP|ANY|@http.user_agent=OWASP ZAP|false|LOW|Tool - OWASP ZAP user agent
+13014|TCP|ANY|@http.user_agent=Nuclei|false|LOW|Tool - Nuclei user agent
+
+# 14000  Credentials in observable HTTP
+# A header or parameter identifies a potential exposure; its value might be empty.
+# Plaintext on a trusted TLS termination link can be expected. Review placement.
+14001|TCP|ANY|@http.headers=Authorization: Basic|false|MEDIUM|Exposure - HTTP Basic authorization header
+14002|TCP|ANY|@http.headers=Authorization: Bearer|false|MEDIUM|Exposure - Bearer authorization header
+14003|TCP|ANY|@http.headers=X-Api-Key:|false|MEDIUM|Exposure - API key header in visible HTTP
+14004|TCP|ANY|@http.headers=X-Auth-Token:|false|MEDIUM|Exposure - Authentication token header in visible HTTP
+14005|TCP|ANY|@http.headers=X-Amz-Security-Token:|false|MEDIUM|Exposure - Cloud session token header in visible HTTP
+14006|TCP|ANY|@http.headers=Private-Token:|false|MEDIUM|Exposure - Private token header in visible HTTP
+14007|TCP|ANY|@http.uri=?password=|false|MEDIUM|Exposure - Password is the first query parameter
+14008|TCP|ANY|@http.uri=&password=|false|MEDIUM|Exposure - Password parameter in URL
+14009|TCP|ANY|@http.uri=?access_token=|false|MEDIUM|Exposure - Access token is the first query parameter
+14010|TCP|ANY|@http.uri=&access_token=|false|MEDIUM|Exposure - Access token parameter in URL
+14011|TCP|ANY|@http.uri=?api_key=|false|MEDIUM|Exposure - API key is the first query parameter
+14012|TCP|ANY|@http.uri=&api_key=|false|MEDIUM|Exposure - API key parameter in URL
+14013|TCP|ANY|@http.uri=?client_secret=|false|MEDIUM|Exposure - Client secret is the first query parameter
+14014|TCP|ANY|@http.uri=&client_secret=|false|MEDIUM|Exposure - Client secret parameter in URL
+14015|TCP|ANY|@http.uri=?refresh_token=|false|MEDIUM|Exposure - Refresh token is the first query parameter
+14016|TCP|ANY|@http.uri=&refresh_token=|false|MEDIUM|Exposure - Refresh token parameter in URL
+
+# 15000  DNS and visible TLS metadata
+# DNS names use the first IN question. Destination port 53 covers TCP and UDP.
+# The type values below are V3's fallback names. These are substring matches:
+# verify the full type in Explorer, especially if the number has more digits.
+15001|ANY|53|@dns.type=TYPE252|true|LOW|DNS - Possible AXFR; verify zone transfer authorization
+15002|ANY|53|@dns.type=TYPE251|true|LOW|DNS - Possible IXFR; check secondary server role
+15003|ANY|53|@dns.type=TYPE255|true|LOW|DNS - Possible ANY question; review context and volume
+15004|ANY|53|@dns.name=.onion|false|MEDIUM|DNS - Onion-like name on conventional DNS; check for leakage
+15005|ANY|53|@dns.name=dnscat|false|MEDIUM|DNS - DNSCat label; verify actual traffic pattern
+15006|ANY|53|@dns.name=wpad.|false|LOW|DNS - Proxy discovery lookup; check resolver and proxy policy
+15007|ANY|53|@dns.name=.localdomain|false|LOW|DNS - Local search suffix on conventional DNS
+15008|TCP|ANY|@tls.sni=.onion|false|LOW|TLS - Onion-like name in visible SNI; verify full hostname
+15009|TCP|ANY|@tls.legacy_version=TLS 1.0|true|LOW|TLS - Old ClientHello compatibility value 1.0
+15010|TCP|ANY|@tls.legacy_version=TLS 1.1|true|LOW|TLS - Old ClientHello compatibility value 1.1
+15011|TCP|ANY|@tls.record=Incomplete ClientHello|true|LOW|TLS - ClientHello parser could not read all fields
+# Never infer negotiated TLS version from legacy_version. Do not flag 1.2 here.
+# Public key certificates, encrypted application data and routine AAAA/TXT lookups
+# are not alerts in this profile.
+
+# 16000  Callback and interaction services
+# These are legitimate dual-use services. Check for an approved assessment first.
+# Do not treat substring matches as domain ownership or proof of compromise.
+# One event may give separate DNS, HTTP and SNI observations.
+16001|ANY|53|@dns.name=.burpcollaborator.net|false|LOW|DNS - Callback service name burpcollaborator.net; verify authorized test
+16002|TCP|ANY|@http.host=.burpcollaborator.net|false|LOW|HTTP - Callback service name burpcollaborator.net; verify authorized test
+16003|TCP|ANY|@tls.sni=.burpcollaborator.net|false|LOW|TLS - Callback service name burpcollaborator.net; verify authorized test
+16004|ANY|53|@dns.name=.oastify.com|false|LOW|DNS - Callback service name oastify.com; verify authorized test
+16005|TCP|ANY|@http.host=.oastify.com|false|LOW|HTTP - Callback service name oastify.com; verify authorized test
+16006|TCP|ANY|@tls.sni=.oastify.com|false|LOW|TLS - Callback service name oastify.com; verify authorized test
+16007|ANY|53|@dns.name=.interact.sh|false|LOW|DNS - Callback service name interact.sh; verify authorized test
+16008|TCP|ANY|@http.host=.interact.sh|false|LOW|HTTP - Callback service name interact.sh; verify authorized test
+16009|TCP|ANY|@tls.sni=.interact.sh|false|LOW|TLS - Callback service name interact.sh; verify authorized test
+16010|ANY|53|@dns.name=.oast.pro|false|LOW|DNS - Callback service name oast.pro; verify authorized test
+16011|TCP|ANY|@http.host=.oast.pro|false|LOW|HTTP - Callback service name oast.pro; verify authorized test
+16012|TCP|ANY|@tls.sni=.oast.pro|false|LOW|TLS - Callback service name oast.pro; verify authorized test
+16013|ANY|53|@dns.name=.oast.live|false|LOW|DNS - Callback service name oast.live; verify authorized test
+16014|TCP|ANY|@http.host=.oast.live|false|LOW|HTTP - Callback service name oast.live; verify authorized test
+16015|TCP|ANY|@tls.sni=.oast.live|false|LOW|TLS - Callback service name oast.live; verify authorized test
+16016|ANY|53|@dns.name=.oast.site|false|LOW|DNS - Callback service name oast.site; verify authorized test
+16017|TCP|ANY|@http.host=.oast.site|false|LOW|HTTP - Callback service name oast.site; verify authorized test
+16018|TCP|ANY|@tls.sni=.oast.site|false|LOW|TLS - Callback service name oast.site; verify authorized test
+16019|ANY|53|@dns.name=.oast.online|false|LOW|DNS - Callback service name oast.online; verify authorized test
+16020|TCP|ANY|@http.host=.oast.online|false|LOW|HTTP - Callback service name oast.online; verify authorized test
+16021|TCP|ANY|@tls.sni=.oast.online|false|LOW|TLS - Callback service name oast.online; verify authorized test
+16022|ANY|53|@dns.name=.oast.fun|false|LOW|DNS - Callback service name oast.fun; verify authorized test
+16023|TCP|ANY|@http.host=.oast.fun|false|LOW|HTTP - Callback service name oast.fun; verify authorized test
+16024|TCP|ANY|@tls.sni=.oast.fun|false|LOW|TLS - Callback service name oast.fun; verify authorized test
+16025|ANY|53|@dns.name=.oast.me|false|LOW|DNS - Callback service name oast.me; verify authorized test
+16026|TCP|ANY|@http.host=.oast.me|false|LOW|HTTP - Callback service name oast.me; verify authorized test
+16027|TCP|ANY|@tls.sni=.oast.me|false|LOW|TLS - Callback service name oast.me; verify authorized test
+
+# 17000  Visible key material and secret configuration
+# Markers alone do not validate a secret. Documentation and test fixtures may match.
+# Do not include the payload in a ticket. Confirm privately and rotate real exposures.
+17001|ANY|ANY|-----BEGIN RSA PRIVATE KEY-----|true|HIGH|Exposure - RSA private key marker
+17002|ANY|ANY|-----BEGIN EC PRIVATE KEY-----|true|HIGH|Exposure - EC private key marker
+17003|ANY|ANY|-----BEGIN DSA PRIVATE KEY-----|true|HIGH|Exposure - DSA private key marker
+17004|ANY|ANY|-----BEGIN OPENSSH PRIVATE KEY-----|true|HIGH|Exposure - OpenSSH private key marker
+17005|ANY|ANY|-----BEGIN PRIVATE KEY-----|true|HIGH|Exposure - Unencrypted PKCS8 private key marker
+17006|ANY|ANY|-----BEGIN ENCRYPTED PRIVATE KEY-----|true|MEDIUM|Exposure - Encrypted private key marker
+17007|ANY|ANY|-----BEGIN PGP PRIVATE KEY BLOCK-----|true|HIGH|Exposure - OpenPGP private key marker
+17008|TCP|ANY|PuTTY-User-Key-File-|true|MEDIUM|Exposure - PuTTY private key file header
+17009|TCP|ANY|AWS_SECRET_ACCESS_KEY=|true|HIGH|Exposure - AWS secret variable assignment
+17010|TCP|ANY|aws_secret_access_key =|false|HIGH|Exposure - AWS credentials file assignment
+17011|TCP|ANY|AWS_SESSION_TOKEN=|true|MEDIUM|Exposure - AWS session token variable
+17012|TCP|ANY|AZURE_CLIENT_SECRET=|true|HIGH|Exposure - Azure application secret variable
+17013|TCP|ANY|GOOGLE_API_KEY=|true|MEDIUM|Exposure - Google API key variable
+17014|TCP|ANY|GITHUB_TOKEN=|true|MEDIUM|Exposure - GitHub token variable
+17015|TCP|ANY|GITLAB_TOKEN=|true|MEDIUM|Exposure - GitLab token variable
+17016|TCP|ANY|client-key-data:|true|MEDIUM|Exposure - Embedded client key configuration field
+17017|TCP|ANY|AccountKey=|true|MEDIUM|Exposure - Account key parameter in connection data
+17018|TCP|ANY|DB_PASSWORD=|true|MEDIUM|Exposure - Database password variable
+17019|TCP|ANY|POSTGRES_PASSWORD=|true|MEDIUM|Exposure - PostgreSQL password variable
+17020|TCP|ANY|MYSQL_ROOT_PASSWORD=|true|HIGH|Exposure - MySQL administrator password variable
+
+# 18000  Legacy services and cleartext authentication
+# The scanner trims trailing whitespace, so patterns use an interior separator.
+# These are protocol hints, not failed-login or password-guessing counters.
+18001|TCP|21|USER anonymous|false|LOW|FTP - Anonymous login request
+18002|TCP|21|SITE CHMOD|false|LOW|FTP - Remote file permission change requested
+18003|TCP|25|AUTH PLAIN|false|MEDIUM|SMTP - Plain authentication command on relay port
+18004|TCP|25|AUTH LOGIN|false|MEDIUM|SMTP - Login authentication command on relay port
+18005|TCP|587|AUTH PLAIN|false|MEDIUM|SMTP - Plain authentication command on submission port
+18006|TCP|587|AUTH LOGIN|false|MEDIUM|SMTP - Login authentication command on submission port
+18007|TCP|143|LOGIN "|false|MEDIUM|IMAP - Login command with quoted username
+18008|TCP|143|AUTHENTICATE PLAIN|false|MEDIUM|IMAP - Plain authentication command
+18009|TCP|110|AUTH PLAIN|false|MEDIUM|POP3 - Plain authentication command
+18010|TCP|110|AUTH LOGIN|false|MEDIUM|POP3 - Login authentication command
+18011|TCP|ANY|SSH-1.5-|true|LOW|SSH - Legacy SSH 1.5 identification string
+18012|TCP|ANY|SSH-1.3-|true|LOW|SSH - Legacy SSH 1.3 identification string
+18013|TCP|ANY|RFB 003.003|true|LOW|Remote desktop - VNC protocol 3.3 banner
+18014|TCP|ANY|RFB 003.007|true|LOW|Remote desktop - VNC protocol 3.7 banner
+18015|TCP|ANY|RFB 003.008|true|LOW|Remote desktop - VNC protocol 3.8 banner
+
+# 19000  Distinctive payload markers
+# These literals can also occur in source code, training captures and security reports.
+# They are alerts for investigation, not evidence of code execution on the endpoint.
+19001|ANY|ANY|${jndi:|false|HIGH|Payload - JNDI lookup expression marker
+19002|TCP|ANY|() { :;};|true|HIGH|Payload - Shell function injection marker
+19003|TCP|ANY|eval(base64_decode(|false|MEDIUM|Payload - PHP evaluation of encoded data
+19004|TCP|ANY|powershell -enc|false|MEDIUM|Payload - PowerShell encoded command option prefix
+19005|TCP|ANY|powershell.exe -enc|false|MEDIUM|Payload - PowerShell executable with encoding option
+19006|TCP|ANY|Invoke-Mimikatz|false|MEDIUM|Payload - PowerShell credential tool function name
+19007|TCP|ANY|Invoke-Expression|false|MEDIUM|Payload - PowerShell expression execution keyword
+19008|TCP|ANY|mimikatz sekurlsa|false|HIGH|Payload - Credential tool and module markers
+19009|TCP|ANY|X5O!P%@AP[4|true|LOW|Test - EICAR test file prefix; confirm an authorized test
+19010|TCP|ANY|application/x-java-serialized-object|false|LOW|Payload - Java serialization media type
+19011|TCP|ANY|application/x-php|false|LOW|Payload - PHP media type; verify file transfer policy
+19012|TCP|ANY|Content-Disposition: attachment; filename="id_rsa"|false|HIGH|Exposure - RSA identity filename in attachment
+19013|TCP|ANY|Content-Disposition: attachment; filename=".env"|false|HIGH|Exposure - Environment configuration attachment
+19014|TCP|ANY|Content-Disposition: attachment; filename="credentials.csv"|false|HIGH|Exposure - Credentials CSV attachment
+
+19015|ANY|ANY|nc -e /bin/|true|HIGH|Payload - Netcat execution option with a Unix binary path
+19016|TCP|ANY|cmd.exe /c|false|MEDIUM|Payload - Windows command interpreter invocation marker
+19017|TCP|ANY|powershell -nop|false|LOW|Payload - PowerShell without profile marker; verify administrative use
+19018|TCP|ANY|powershell.exe -nop|false|LOW|Payload - PowerShell executable without profile marker
+
+# 19500  Selected cleartext form and body markers
+# Port 80 restrictions keep these raw checks out of unrelated protocols. V3 may
+# also match these symbols in request targets or examples embedded in responses.
+19501|TCP|80|' or '1'='1|false|MEDIUM|Body - Quoted tautology pattern on HTTP port
+19502|TCP|80|<script>alert(|false|MEDIUM|Body - Script alert test marker on HTTP port
+19503|TCP|80|Content-Disposition: form-data; name="password"|false|MEDIUM|Body - Password field in a multipart form
+19504|TCP|80|Content-Disposition: form-data; name="client_secret"|false|MEDIUM|Body - Client secret in a multipart form
+# These also cover incomplete HTTP messages and form bodies without a decoded URI.
+# Field hits may coexist with these raw hits; count distinct frames for incident volume.
+19505|TCP|80|union select|false|MEDIUM|Body - SQL union phrase on HTTP port; confirm request direction
+19506|TCP|80|drop table|false|MEDIUM|Body - SQL table removal phrase on HTTP port; check context
+19507|TCP|80|&password=|false|MEDIUM|Body - Password form parameter on HTTP port; check value presence
+19508|TCP|80|GET /../|true|MEDIUM|Body - HTTP request starts with a parent directory component
+19509|TCP|80|GET /.git/config HTTP/|true|MEDIUM|Body - HTTP request line for Git configuration
+
+# 20000  Application errors in visible traffic
+# Server messages may contain implementation details. Confirm direction and context.
+20001|TCP|ANY|You have an error in your SQL syntax|false|MEDIUM|Error - MySQL syntax diagnostic
+20002|TCP|ANY|Unclosed quotation mark after the character string|false|MEDIUM|Error - SQL Server quotation diagnostic
+20003|TCP|ANY|org.postgresql.util.PSQLException|true|MEDIUM|Error - PostgreSQL exception text
+20004|TCP|ANY|ORA-00933:|true|MEDIUM|Error - Oracle SQL command diagnostic
+20005|TCP|ANY|ORA-01756:|true|MEDIUM|Error - Oracle quoted string diagnostic
+20006|TCP|ANY|Traceback (most recent call last):|true|LOW|Error - Python exception trace in traffic
+20007|TCP|ANY|Fatal error: Uncaught|false|LOW|Error - Uncaught application exception
+20008|TCP|ANY|System.Data.SqlClient.SqlException|true|MEDIUM|Error - .NET SQL exception text
+20009|TCP|ANY|java.lang.NullPointerException|true|LOW|Error - Java exception text
+20010|TCP|ANY|Microsoft OLE DB Provider for SQL Server error|false|MEDIUM|Error - Database provider error
+20011|TCP|ANY|SQLSTATE[42000]|true|LOW|Error - SQL access or syntax exception
+20012|TCP|ANY|Django Version:|true|LOW|Error - Django framework version label
+
+# 21000  Additional transport indicators
+# Restrict these management and authentication markers to their expected ports.
+21001|TCP|6379|CONFIG GET|false|LOW|Redis - Configuration read on service port
+21002|TCP|6379|CONFIG SET|false|MEDIUM|Redis - Configuration change on service port
+21003|TCP|11211|flush_all|false|MEDIUM|Memcached - Cache flush command marker
+21004|TCP|11211|stats settings|false|LOW|Memcached - Settings inventory requested
+21005|TCP|9200|@http.uri=/_cluster/settings|true|LOW|Search service - Cluster settings endpoint requested
+21006|TCP|9200|@http.uri=/_cat/indices|true|LOW|Search service - Index inventory requested
+21007|TCP|2375|@http.uri=/images/json|true|LOW|Docker - Plain HTTP image inventory request
+21008|TCP|2375|@http.uri=/containers/create|true|MEDIUM|Docker - Container creation endpoint over plain HTTP
+21009|TCP|ANY|@http.headers=X-Registry-Auth:|false|MEDIUM|Docker - Registry authorization header in cleartext
+21010|TCP|ANY|@http.headers=X-Consul-Token:|false|MEDIUM|Exposure - Consul token header in cleartext
+21011|TCP|ANY|@http.headers=X-Vault-Token:|false|MEDIUM|Exposure - Vault token header in cleartext
+21012|TCP|ANY|@http.headers=X-Amz-Server-Side-Encryption-Customer-Key:|false|HIGH|Exposure - Customer key header in cleartext
+
+# 90000  Optional policy checks, disabled due to expected false positives.
+# Uncomment ONLY where the traffic is unusual for your network.
+# 90001|ANY|53|@dns.name=xn--|false|LOW|Policy - Internationalized domain label
+# 90002|ANY|53|@dns.type=TXT|true|LOW|Policy - TXT question; common in legitimate mail and verification
+# 90003|TCP|ANY|@tls.sni=xn--|false|LOW|Policy - Internationalized TLS server name
+# 90004|TCP|ANY|@http.method=CONNECT|true|LOW|Policy - HTTP proxy tunnel request
+# 90005|TCP|ANY|@http.status=401|true|LOW|Policy - Authentication required; single response only
+# 90006|TCP|ANY|@http.status=403|true|LOW|Policy - Access denied; single response only
+# 90007|TCP|ANY|@http.uri=/admin/|false|LOW|Policy - Administrative route requested
+# 90008|TCP|ANY|@http.uri=/dns-query|false|LOW|Policy - Visible DNS-over-HTTPS endpoint path
+# Synthetic traffic can contain strings outside recognizable protocol messages.
+# The following broad fallbacks are intended for comparison with the built-in demo.
+# 90009|UDP|53|xn--|false|LOW|Lab - Raw internationalized label marker
+# 90010|UDP|53|dnscat|false|MEDIUM|Lab - Raw DNSCat string
+# 90011|UDP|53|.onion|false|LOW|Lab - Dotted onion string
+# 90012|TCP|80|User-Agent: sqlmap/|false|LOW|Lab - Raw SQLMap header string
+# 90013|TCP|80|User-Agent: Nikto/|false|LOW|Lab - Raw Nikto header string
+# 90014|TCP|80|GET /wp-admin/install.php HTTP/|true|LOW|Lab - Setup request line

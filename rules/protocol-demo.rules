@@ -1,0 +1,6 @@
+# Benign field matches for samples/protocol-demo.pcap only.
+1|TCP|80|hello world|false|LOW|Example plaintext phrase
+2|TCP|ANY|@http.uri=/blue sky|false|LOW|Decoded sample path
+3|UDP|53|@dns.name=demo.test|false|LOW|Sample DNS query
+4|TCP|443|@tls.sni=demo.test|false|LOW|Sample TLS server name
+5|TCP|80|@http.host=demo.test|false|LOW|Sample HTTP host

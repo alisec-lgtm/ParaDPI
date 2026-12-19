@@ -37,7 +37,12 @@ public final class MatcherFactory {
         Map<String, List<Rule>> sensitive = new HashMap<>();
         Map<String, List<Rule>> insensitive = new HashMap<>();
 
+        List<Rule> fields=new ArrayList<>();
         for (Rule rule : rules) {
+            if(rule.getPattern().startsWith("@") && rule.getPattern().contains("=")){
+                fields.add(rule);
+                continue;
+            }
             if (rule.isCaseSensitive()) {
                 sensitive.computeIfAbsent(rule.getPattern(), k -> new ArrayList<>()).add(rule);
             } else {
@@ -53,7 +58,7 @@ public final class MatcherFactory {
                 : Trie.builder().addKeywords(insensitive.keySet()).build();
 
         return new RuleMatcher(sensitiveTrie, insensitiveTrie,
-                freeze(sensitive), freeze(insensitive), rules.size());
+                freeze(sensitive), freeze(insensitive), rules.size(), List.copyOf(fields));
     }
 
     /** Makes the map and its lists unmodifiable, so nobody can change them by mistake. */
